@@ -1,0 +1,33 @@
+{{- if (.Values.envoyGateway | default dict).enabled }}
+{{- $eg := .Values.envoyGateway }}
+{{- if not $eg.existingGateway.name }}
+{{- $name := printf "%s-frontend" .Release.Name }}
+{{- $https := hasPrefix "https://" .Values.publicUrl }}
+{{- if $https }}
+{{- $routes := include "blog.envoyRoutes" . | fromYamlArray }}
+{{- range $routes }}
+{{- $service := printf "%s-%s" $.Release.Name .component }}
+---
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
+metadata:
+  name: {{ $service }}-redirect
+  labels:
+    {{- include "blog.labels" (dict "root" $ "component" .component) | nindent 4 }}
+spec:
+  parentRefs:
+    - name: {{ $name | quote }}
+      sectionName: http
+  hostnames:
+    - {{ .host | quote }}
+  rules:
+    - filters:
+        - type: RequestRedirect
+          requestRedirect:
+            scheme: https
+            port: 443
+            statusCode: 301
+{{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

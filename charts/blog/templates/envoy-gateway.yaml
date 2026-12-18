@@ -1,0 +1,50 @@
+{{- if (.Values.envoyGateway | default dict).enabled }}
+{{- $eg := .Values.envoyGateway }}
+{{- if not $eg.existingGateway.name }}
+{{- $name := printf "%s-frontend" .Release.Name }}
+{{- $labels := include "blog.labels" (dict "root" . "component" "frontend") }}
+{{- $host := (urlParse .Values.publicUrl).hostname }}
+{{- $https := hasPrefix "https://" .Values.publicUrl }}
+{{- $listener := ternary "https" "http" $https }}
+{{- $class := required "envoyGateway.gatewayClassName is required" $eg.gatewayClassName }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: Gateway
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  gatewayClassName: {{ $class | quote }}
+  infrastructure:
+    parametersRef:
+      group: gateway.envoyproxy.io
+      kind: EnvoyProxy
+      name: {{ $name }}
+  listeners:
+    {{- if $https }}
+    - name: http
+      protocol: HTTP
+      port: 80
+      allowedRoutes:
+        namespaces:
+          from: Same
+    {{- end }}
+    # HTTPRoute 按主机精确匹配，明文监听器只绑定跳转。
+    - name: {{ $listener }}
+      {{- if not $eg.backendHostname }}
+      hostname: {{ $host | quote }}
+      {{- end }}
+      protocol: {{ $listener | upper }}
+      port: {{ ternary 443 80 $https }}
+      {{- if $https }}
+      tls:
+        mode: Terminate
+        certificateRefs:
+          - kind: Secret
+            name: {{ $eg.tlsSecretName | quote }}
+      {{- end }}
+      allowedRoutes:
+        namespaces:
+          from: Same
+{{- end }}
+{{- end }}

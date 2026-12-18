@@ -1,0 +1,38 @@
+{{- $ctx := dict "root" . "component" "frontend" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-frontend
+  labels:
+    {{- include "blog.labels" $ctx | nindent 4 }}
+spec:
+  replicas: {{ .Values.frontend.replicas }}
+  selector:
+    matchLabels:
+      {{- include "blog.selector" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "blog.selector" $ctx | nindent 8 }}
+    spec:
+      {{- include "blog.pod" (dict "root" . "uid" 65532 "gid" 65532) | nindent 6 }}
+      containers:
+        - name: frontend
+          image: {{ .Values.frontend.image | quote }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          {{- include "blog.security" . | nindent 10 }}
+          ports:
+            - name: frontend
+              containerPort: 8080
+          env:
+            - name: BLOG_GATEWAY_UPSTREAM
+              value: "{{ .Release.Name }}-backend:8080"
+            - name: BLOG_GATEWAY_PUBLIC_SCHEME
+              value: {{ (urlParse .Values.publicUrl).scheme | quote }}
+          readinessProbe:
+            httpGet: {path: /, port: frontend}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /, port: frontend}
+            periodSeconds: 15
+          resources: {{- toYaml .Values.frontend.resources | nindent 12 }}

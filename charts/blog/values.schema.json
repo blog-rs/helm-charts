@@ -1,0 +1,44 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "type": "object",
+  "properties": {
+    "ingress": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "controller": {
+          "type": "object",
+          "properties": { "enabled": { "type": "boolean" } }
+        }
+      }
+    },
+    "networkPolicy": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" }
+      }
+    },
+    "envoyGateway": {
+      "type": "object",
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "createGatewayClass": { "type": "boolean" },
+        "exposeBackend": { "type": "boolean" }
+      }
+    }
+  },
+  "description": "ingress.enabled and envoyGateway.enabled are mutually exclusive",
+  "anyOf": [
+    { "properties": { "envoyGateway": { "properties": { "enabled": { "const": false } } } } },
+    {
+      "properties": {
+        "ingress": {
+          "properties": {
+            "enabled": { "const": false },
+            "controller": { "properties": { "enabled": { "const": false } } }
+          }
+        }
+      }
+    }
+  ]
+}

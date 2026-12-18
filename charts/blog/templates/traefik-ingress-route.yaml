@@ -1,0 +1,27 @@
+{{- if (.Values.envoyGateway | default dict).enabled }}
+{{- $eg := .Values.envoyGateway }}
+{{- if not $eg.existingGateway.name }}
+{{- $labels := include "blog.labels" (dict "root" . "component" "frontend") }}
+{{- $proxyService := printf "%s-%s-envoy" .Release.Namespace .Release.Name }}
+{{- $routes := include "blog.envoyRoutes" . | fromYamlArray }}
+{{- with $eg.traefikPassthroughNamespace }}
+apiVersion: traefik.io/v1alpha1
+kind: IngressRoute
+metadata:
+  name: {{ $proxyService }}
+  namespace: {{ . | quote }}
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  entryPoints: [web]
+  routes:
+    {{- range $routes }}
+    - kind: Rule
+      match: 'Host(`{{ .host }}`)'
+      services:
+        - name: {{ $proxyService }}
+          port: 80
+    {{- end }}
+{{- end }}
+{{- end }}
+{{- end }}

@@ -1,0 +1,17 @@
+{{- if (.Values.envoyGateway | default dict).enabled }}
+{{- $eg := .Values.envoyGateway }}
+{{- if not $eg.existingGateway.name }}
+{{- $labels := include "blog.labels" (dict "root" . "component" "frontend") }}
+{{- $class := required "envoyGateway.gatewayClassName is required" $eg.gatewayClassName }}
+{{- if $eg.createGatewayClass }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: GatewayClass
+metadata:
+  name: {{ $class | quote }}
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  controllerName: gateway.envoyproxy.io/gatewayclass-controller
+{{- end }}
+{{- end }}
+{{- end }}

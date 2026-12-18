@@ -1,0 +1,20 @@
+{{- range $component, $port := dict "frontend" 80 "backend" 8080 "postgres" 5432 "valkey" 6379 }}
+{{- if ne (index $.Values $component).enabled false }}
+{{- $ctx := dict "root" $ "component" $component }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $.Release.Name }}-{{ $component }}
+  labels:
+    {{- include "blog.labels" $ctx | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector:
+    {{- include "blog.selector" $ctx | nindent 4 }}
+  ports:
+    - port: {{ $port }}
+      targetPort: {{ $component }}
+      name: {{ $component }}
+{{- end }}
+{{- end }}

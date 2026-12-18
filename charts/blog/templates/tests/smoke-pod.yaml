@@ -1,0 +1,52 @@
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ .Release.Name }}-smoke
+  labels:
+    {{- include "blog.labels" (dict "root" . "component" "smoke") | nindent 4 }}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  {{- include "blog.pod" (dict "root" . "uid" 65532 "gid" 65532) | nindent 2 }}
+  restartPolicy: Never
+  activeDeadlineSeconds: 90
+  containers:
+    - name: smoke
+      image: {{ .Values.test.image | quote }}
+      imagePullPolicy: {{ .Values.imagePullPolicy }}
+      {{- include "blog.security" . | nindent 6 }}
+      command: [sh, -ec]
+      args:
+        - |
+          check() {
+            echo "GET $1"
+            # 滚动更新结束后，Service 的转发规则可能仍在切换端点。
+            for attempt in 1 2 3 4 5; do
+              if body=$(wget -T 4 -qO- "http://$1"); then
+                echo "$body" | grep -Fq "$2" || return 1
+                return 0
+              fi
+              sleep 1
+            done
+            return 1
+          }
+          check {{ .Release.Name }}-backend:8080/readyz '"ready"'
+          check {{ .Release.Name }}-backend:8080/robots.txt 'Disallow: /'
+          web={{ .Release.Name }}-frontend
+          check "$web/api/v1/setup" '"setup_completed"'
+          if echo "$body" | grep -Eq '"setup_completed":[[:space:]]*true'; then
+            check "$web/api/v1/settings" '"data"'
+            check "$web/rss.xml" '<rss '
+            check "$web/en/rss.xml" '<rss '
+            check "$web/sitemap-index.xml" '<sitemapindex'
+            check "$web/sitemap-0.xml" '<urlset'
+          fi
+          check "$web/robots.txt" 'Sitemap:'
+          check "$web/articles" '<html lang="zh-CN"'
+          check "$web/en/articles" '<html lang="en"'
+          {{- if and .Values.ingress.controller.enabled (hasPrefix "http://" .Values.publicUrl) }}
+          echo "GET via Traefik"
+          wget -T 8 -qO- --header="Host: {{ (urlParse .Values.publicUrl).hostname }}" \
+            http://{{ .Release.Name }}-ingress/api/v1/setup | grep -Fq '"setup_completed"'
+          {{- end }}

@@ -1,0 +1,20 @@
+environment: prod
+publicUrl: https://frontend.chickun.org
+trustedProxies: "10.42.0.0/24"
+frontend:
+  image: blog-frontend:security-20261217-r1
+backend:
+  image: blog-backend:security-20261217-r1
+ingress:
+  enabled: false
+  controller:
+    enabled: false
+envoyGateway:
+  enabled: true
+  createGatewayClass: true
+  gatewayClassName: blog-chickun
+  serviceType: ClusterIP
+  traefikPassthroughNamespace: envoy-gateway-system
+  exposeBackend: false
+  backendHostname: ""
+  tlsSecretName: blog-chickun-tls
