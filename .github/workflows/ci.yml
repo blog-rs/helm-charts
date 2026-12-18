@@ -18,9 +18,9 @@ jobs:
     name: helm / yaml
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: azure/setup-helm@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Install style dependencies
@@ -42,13 +42,13 @@ jobs:
     name: google-style
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - name: Install style dependencies
         run: python -m pip install -r requirements-style.txt
-      - uses: actions/setup-go@v5
+      - uses: actions/setup-go@v7
         with:
           go-version: '1.24'
       - name: Install shfmt
@@ -71,7 +71,7 @@ jobs:
       TRIVY_IMAGE: >-
         aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install Trivy on the runner
         run: |
           mkdir -p "$RUNNER_TEMP/bin"
@@ -96,7 +96,7 @@ jobs:
     name: helm / package
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: azure/setup-helm@v4
       - name: Package and lint Helm chart archive
         run: |
@@ -105,7 +105,7 @@ jobs:
           helm lint --strict dist/blog-*.tgz
           (cd dist && sha256sum blog-*.tgz > SHA256SUMS)
       - name: Upload packaged Helm chart
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: helm-chart-package
           path: dist/
@@ -133,7 +133,7 @@ jobs:
       packages: write
     steps:
       - uses: azure/setup-helm@v4
-      - uses: actions/download-artifact@v4
+      - uses: actions/download-artifact@v8
         with:
           name: helm-chart-package
           path: dist
