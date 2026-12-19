@@ -131,6 +131,7 @@ jobs:
     name: helm / publish-oci
     needs: [helm-gate]
     if: github.event_name == 'push' && github.repository == 'blog-rs/helm-charts'
+    environment: public-packages
     runs-on: ubuntu-latest
     permissions:
       contents: read
