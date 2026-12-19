@@ -30,7 +30,7 @@ kubectl get storageclass
 
 ## 准备镜像
 
-如果节点已缓存 [values.yaml](values.yaml) 的镜像，可跳过这一步。应用镜像可按[镜像构建说明](https://github.com/blog-rs/blog-rs/blob/dev/frontend/README.md#docker-镜像)生成。本地测试使用 fixtures 构建静态文件，浏览器仍会请求真实后端，数据库初始为空。
+默认使用 GHCR 上的 Linux AMD64 前后端镜像。本地导入时请设置 `--set frontend.image=blog-frontend:local --set backend.image=blog-backend:local`。如果节点已缓存 [values.yaml](values.yaml) 的镜像，可跳过这一步。应用镜像可按[镜像构建说明](https://github.com/blog-rs/blog-rs/blob/dev/frontend/README.md#docker-镜像)生成。本地测试使用 fixtures 构建静态文件，浏览器仍会请求真实后端，数据库初始为空。
 
 ```bash
 # 源码仓库与 helm-charts 并列克隆时，在源码仓库构建镜像

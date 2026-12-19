@@ -3,6 +3,7 @@ name: Helm Chart CI
 on:
   push:
     branches: [dev, main]
+    tags: ['[0-9]+.[0-9]+.[0-9]+*']
   pull_request:
   workflow_dispatch:
 
@@ -100,6 +101,9 @@ jobs:
       - uses: azure/setup-helm@v4
       - name: Package and lint Helm chart archive
         run: |
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then
+            test "$(awk '$1 == "version:" { print $2 }' charts/blog/Chart.yaml)" = "$GITHUB_REF_NAME"
+          fi
           mkdir -p dist
           helm package charts/blog --destination dist
           helm lint --strict dist/blog-*.tgz
@@ -143,3 +147,33 @@ jobs:
           echo "${{ secrets.GITHUB_TOKEN }}" \
             | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
           helm push dist/blog-*.tgz oci://ghcr.io/blog-rs/charts
+
+      - name: Verify the released chart in GHCR
+        if: github.ref_type == 'tag'
+        run: |
+          helm pull oci://ghcr.io/blog-rs/charts/blog --version "$GITHUB_REF_NAME"
+          cmp "dist/blog-$GITHUB_REF_NAME.tgz" "blog-$GITHUB_REF_NAME.tgz"
+
+  release:
+    if: github.ref_type == 'tag'
+    needs: [publish-chart]
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v8
+        with:
+          name: helm-chart-package
+          path: dist
+      - name: Release source and the verified chart
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cd dist
+          sha256sum --check SHA256SUMS
+          tag="$GITHUB_REF_NAME"
+          flags=()
+          if [[ "$tag" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "$tag" "blog-$tag.tgz" -R "$GITHUB_REPOSITORY" --verify-tag "${flags[@]}" \
+            --title "Blog Helm Chart $tag" \
+            --notes "Helm OCI: \`oci://ghcr.io/blog-rs/charts/blog\` (version \`$tag\`). Linux AMD64 images."
