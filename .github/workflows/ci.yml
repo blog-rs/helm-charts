@@ -141,18 +141,52 @@ jobs:
         with:
           name: helm-chart-package
           path: dist
-      - name: Log in to GHCR OCI registry and push chart
+      - name: Require an existing public package before publishing
+        env:
+          PACKAGE: blog-rs/charts/blog
         run: |
+          set -euo pipefail
+          token=$(curl -fsS --retry 3 "https://ghcr.io/token?service=ghcr.io&scope=repository:$PACKAGE:pull" \
+            | jq -er '.token')
+          curl -fsS --retry 3 -H "Authorization: Bearer $token" "https://ghcr.io/v2/$PACKAGE/tags/list" \
+            | jq -e --arg name "$PACKAGE" '.name == $name and (.tags | length > 0)'
+      - name: Verify archive and preserve existing release bytes
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
           (cd dist && sha256sum --check SHA256SUMS)
-          echo "${{ secrets.GITHUB_TOKEN }}" \
-            | helm registry login ghcr.io -u "${{ github.actor }}" --password-stdin
-          helm push dist/blog-*.tgz oci://ghcr.io/blog-rs/charts
-
-      - name: Verify the released chart in GHCR
-        if: github.ref_type == 'tag'
+          version=$(helm show chart dist/blog-*.tgz | awk '$1 == "version:" {print $2}')
+          chart="blog-$version.tgz"
+          test -f "dist/$chart"
+          echo "VERSION=$version" >> "$GITHUB_ENV"
+          # Repackaging the same chart can change gzip and tar timestamps.
+          if [[ "$GITHUB_REF_TYPE" == tag ]]; then exit 0; fi
+          gh api --paginate "repos/$GITHUB_REPOSITORY/tags" --jq '.[].name' > tags
+          if grep -Fxq "$version" tags; then
+            gh release download "$version" -R "$GITHUB_REPOSITORY" --pattern "$chart" --dir released
+            mkdir original current
+            tar xzf "released/$chart" -C original
+            tar xzf "dist/$chart" -C current
+            diff -qr original current
+            helm pull oci://ghcr.io/blog-rs/charts/blog --version "$version"
+            cmp "released/$chart" "$chart"
+            cp "released/$chart" "dist/$chart"
+            rm "$chart"
+          fi
+      - name: Publish chart using isolated registry credentials
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          helm pull oci://ghcr.io/blog-rs/charts/blog --version "$GITHUB_REF_NAME"
-          cmp "dist/blog-$GITHUB_REF_NAME.tgz" "blog-$GITHUB_REF_NAME.tgz"
+          config="$RUNNER_TEMP/publish.json"
+          echo "$GH_TOKEN" | helm registry login ghcr.io -u "$GITHUB_ACTOR" --password-stdin --registry-config "$config"
+          helm push "dist/blog-$VERSION.tgz" oci://ghcr.io/blog-rs/charts --registry-config "$config"
+      - name: Verify anonymous download from GHCR
+        run: |
+          export DOCKER_CONFIG="$RUNNER_TEMP/anonymous"
+          mkdir -p "$DOCKER_CONFIG"
+          helm pull oci://ghcr.io/blog-rs/charts/blog --version "$VERSION" --registry-config "$DOCKER_CONFIG/helm.json"
+          cmp "dist/blog-$VERSION.tgz" "blog-$VERSION.tgz"
 
   release:
     if: github.ref_type == 'tag'
