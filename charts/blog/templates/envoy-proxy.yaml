@@ -1,0 +1,23 @@
+{{- if (.Values.envoyGateway | default dict).enabled }}
+{{- $eg := .Values.envoyGateway }}
+{{- if not $eg.existingGateway.name }}
+{{- $name := printf "%s-frontend" .Release.Name }}
+{{- $labels := include "blog.labels" (dict "root" . "component" "frontend") }}
+{{- $proxyService := printf "%s-%s-envoy" .Release.Namespace .Release.Name }}
+apiVersion: gateway.envoyproxy.io/v1alpha1
+kind: EnvoyProxy
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- $labels | nindent 4 }}
+spec:
+  provider:
+    type: Kubernetes
+    kubernetes:
+      envoyService:
+        type: {{ $eg.serviceType }}
+        {{- if $eg.traefikPassthroughNamespace }}
+        name: {{ $proxyService }}
+        {{- end }}
+{{- end }}
+{{- end }}

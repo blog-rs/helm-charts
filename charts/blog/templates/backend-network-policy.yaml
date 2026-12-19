@@ -1,0 +1,25 @@
+{{- if (.Values.networkPolicy | default (dict "enabled" true)).enabled }}
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: {{ .Release.Name }}-backend-internal
+  labels:
+    {{- include "blog.labels" (dict "root" . "component" "backend") | nindent 4 }}
+spec:
+  podSelector:
+    matchLabels:
+      {{- include "blog.selector" (dict "root" . "component" "backend") | nindent 6 }}
+  policyTypes:
+    - Ingress
+  ingress:
+    - from:
+        - podSelector:
+            matchLabels:
+              {{- include "blog.selector" (dict "root" . "component" "frontend") | nindent 14 }}
+        - podSelector:
+            matchLabels:
+              {{- include "blog.selector" (dict "root" . "component" "smoke") | nindent 14 }}
+      ports:
+        - protocol: TCP
+          port: 8080
+{{- end }}

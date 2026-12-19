@@ -1,0 +1,72 @@
+# 默认使用集群已有的 Ingress 控制器。生产环境设为 prod、HTTPS 地址并配置可信代理。
+environment: dev
+publicUrl: http://blog.test
+trustedProxies: ""
+imagePullPolicy: IfNotPresent
+imagePullSecrets: []
+
+# 留空时由 Helm 在首次安装时生成，后续复用。自备 Secret 的键见 README。
+existingSecret: ""
+storageClassName: ""  # 留空使用集群默认 StorageClass
+
+frontend:
+  image: blog-frontend:local
+  replicas: 1
+  resources: {}
+backend:
+  image: blog-backend:local
+  storage: 1Gi
+  resources: {}
+# 默认启用集群内网络隔离：仅允许前端网关（及 smoke 测试）访问后端 8080，
+# 仅允许后端访问 PostgreSQL 与 Valkey，后端默认不对外开放端口也不绑定域名。
+networkPolicy:
+  enabled: true
+postgres:
+  enabled: true
+  externalSecret: ""  # 关闭内置服务时，提供包含 BLOG_DATABASE_URL 的 Secret
+  image: postgres:17-alpine
+  storage: 2Gi
+  resources: {}
+valkey:
+  enabled: true
+  externalSecret: ""  # 关闭内置服务时，提供包含 BLOG_VALKEY_URL 的 Secret
+  image: valkey/valkey:8-alpine
+  storage: 1Gi
+  resources: {}
+
+# host 从 publicUrl 提取，所有路径交给前端网关。
+ingress:
+  enabled: true
+  className: ""
+  annotations: {}
+  tlsSecretName: ""
+  # 默认复用集群已有控制器。开启后部署仅监听当前命名空间的 Traefik。
+  controller:
+    enabled: false
+    image: rancher/mirrored-library-traefik:3.7.19
+    serviceType: NodePort
+    resources: {}
+
+test:
+  image: busybox:1.37.0
+
+# 与 ingress.enabled 互斥。控制器和 Gateway API CRD 由集群管理。
+envoyGateway:
+  enabled: false
+  gatewayClassName: eg
+  createGatewayClass: false
+  serviceType: NodePort
+  # 后端默认不对外开放端口且不绑定域名；仅在显式开启 exposeBackend=true 并提供
+  # backendHostname 时，才为后端创建独立的 /api HTTPRoute。
+  exposeBackend: false
+  backendHostname: ""
+  # k3s 已由 Traefik 占用 443 时，可指定 Envoy 数据面所在命名空间以按 SNI 透传 TLS。
+  traefikPassthroughNamespace: ""
+  tlsSecretName: ""
+  # 指定已有 Gateway 时只创建 HTTPRoute，证书由该 Gateway 管理。
+  existingGateway:
+    name: ""
+    namespace: ""
+    sectionName: ""
+    # 共享监听器可留空，默认与前端使用同一 sectionName。
+    backendSectionName: ""

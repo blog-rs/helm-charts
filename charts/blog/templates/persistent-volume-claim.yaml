@@ -1,0 +1,21 @@
+{{- range $component := list "backend" "postgres" "valkey" }}
+{{- if ne (index $.Values $component).enabled false }}
+---
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: {{ $.Release.Name }}-{{ $component }}
+  labels:
+    {{- include "blog.labels" (dict "root" $ "component" $component) | nindent 4 }}
+  annotations:
+    helm.sh/resource-policy: keep
+spec:
+  accessModes: [ReadWriteOnce]
+  {{- with $.Values.storageClassName }}
+  storageClassName: {{ . | quote }}
+  {{- end }}
+  resources:
+    requests:
+      storage: {{ (index $.Values $component).storage | quote }}
+{{- end }}
+{{- end }}

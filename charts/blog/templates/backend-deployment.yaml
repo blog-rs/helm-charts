@@ -1,0 +1,145 @@
+{{- $ctx := dict "root" . "component" "backend" }}
+{{- $secret := include "blog.secret" . }}
+{{- if not (has .Values.environment (list "dev" "staging" "prod")) }}
+{{- fail "environment must be dev, staging or prod" }}
+{{- end }}
+{{- if not (regexMatch "^https?://[a-zA-Z0-9.-]+(:[0-9]+)?$" .Values.publicUrl) }}
+{{- fail "publicUrl must be an HTTP(S) origin without a path" }}
+{{- end }}
+{{- if and (ne .Values.environment "dev") (not (hasPrefix "https://" .Values.publicUrl)) }}
+{{- fail "staging/prod require HTTPS for secure cookies" }}
+{{- end }}
+{{- if and (eq .Values.environment "prod") (empty .Values.trustedProxies) }}
+{{- fail "prod requires trustedProxies" }}
+{{- end }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-backend
+  labels:
+    {{- include "blog.labels" $ctx | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "blog.selector" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "blog.selector" $ctx | nindent 8 }}
+    spec:
+      {{- include "blog.pod" (dict "root" . "uid" 10001 "gid" 10001) | nindent 6 }}
+      terminationGracePeriodSeconds: 40
+      {{- if or .Values.postgres.enabled .Values.valkey.enabled }}
+      initContainers:
+        {{- if .Values.postgres.enabled }}
+        - name: wait-postgres
+          image: {{ .Values.postgres.image | quote }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          {{- include "blog.security" . | nindent 10 }}
+          command: [sh, -ec]
+          args:
+            - until pg_isready -h {{ .Release.Name }}-postgres -U blog -d blog; do sleep 2; done
+        {{- end }}
+        {{- if .Values.valkey.enabled }}
+        - name: wait-valkey
+          image: {{ .Values.valkey.image | quote }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          {{- include "blog.security" . | nindent 10 }}
+          env:
+            - name: REDISCLI_AUTH
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secret }}
+                  key: valkey-password
+          command: [sh, -ec]
+          args:
+            - until valkey-cli -h {{ .Release.Name }}-valkey ping | grep -qx PONG; do sleep 2; done
+        {{- end }}
+      {{- end }}
+      containers:
+        - name: backend
+          image: {{ .Values.backend.image | quote }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          {{- include "blog.security" . | nindent 10 }}
+          args: ["--migrate"]
+          ports:
+            - name: backend
+              containerPort: 8080
+          env:
+            - name: BLOG_ENV
+              value: {{ .Values.environment | quote }}
+            - name: BLOG_PUBLIC_BASE_URL
+              value: {{ .Values.publicUrl | quote }}
+            - name: BLOG_TRUSTED_PROXIES
+              value: {{ .Values.trustedProxies | quote }}
+            - name: BOOTSTRAP_LOG_TOKEN
+              value: "false"
+            - name: BLOG_JWT_SECRET_FILE
+              value: /etc/blog/jwt-secret
+            - name: BLOG_METRICS_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secret }}
+                  key: metrics-token
+            {{- if .Values.postgres.enabled }}
+            - name: POSTGRES_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secret }}
+                  key: postgres-password
+            - name: BLOG_DATABASE_URL
+              value: "postgres://blog:$(POSTGRES_PASSWORD)@{{ .Release.Name }}-postgres:5432/blog"
+            {{- else }}
+            - name: BLOG_DATABASE_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "postgres.externalSecret is required when postgres.enabled=false" .Values.postgres.externalSecret | quote }}
+                  key: BLOG_DATABASE_URL
+            {{- end }}
+            {{- if .Values.valkey.enabled }}
+            - name: VALKEY_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: {{ $secret }}
+                  key: valkey-password
+            - name: BLOG_VALKEY_URL
+              value: "redis://:$(VALKEY_PASSWORD)@{{ .Release.Name }}-valkey:6379/0"
+            {{- else }}
+            - name: BLOG_VALKEY_URL
+              valueFrom:
+                secretKeyRef:
+                  name: {{ required "valkey.externalSecret is required when valkey.enabled=false" .Values.valkey.externalSecret | quote }}
+                  key: BLOG_VALKEY_URL
+            {{- end }}
+          startupProbe:
+            httpGet: {path: /healthz, port: backend}
+            periodSeconds: 3
+            failureThreshold: 60
+          livenessProbe:
+            httpGet: {path: /healthz, port: backend}
+            periodSeconds: 15
+          readinessProbe:
+            httpGet: {path: /readyz, port: backend}
+            periodSeconds: 5
+            timeoutSeconds: 4
+          volumeMounts:
+            - name: run
+              mountPath: /app/run
+            - name: jwt
+              mountPath: /etc/blog
+              readOnly: true
+          resources: {{- toYaml .Values.backend.resources | nindent 12 }}
+      volumes:
+        - name: run
+          persistentVolumeClaim:
+            claimName: {{ .Release.Name }}-backend
+        - name: jwt
+          secret:
+            secretName: {{ $secret }}
+            defaultMode: 0440
+            items:
+              - key: jwt-secret
+                path: jwt-secret

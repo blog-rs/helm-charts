@@ -1,0 +1,54 @@
+{{- if .Values.ingress.controller.enabled }}
+{{- if not .Values.ingress.enabled }}
+{{- fail "ingress.controller.enabled requires ingress.enabled" }}
+{{- end }}
+{{- $name := printf "%s-ingress" .Release.Name }}
+{{- $ctx := dict "root" . "component" "ingress" }}
+{{- $controller := .Values.ingress.controller }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ $name }}
+  labels:
+    {{- include "blog.labels" $ctx | nindent 4 }}
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      {{- include "blog.selector" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "blog.selector" $ctx | nindent 8 }}
+    spec:
+      serviceAccountName: {{ $name }}
+      {{- include "blog.pod" (dict "root" . "uid" 65532 "gid" 65532 "apiAccess" true) | nindent 6 }}
+      containers:
+        - name: traefik
+          image: {{ $controller.image | quote }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          {{- include "blog.security" . | nindent 10 }}
+          args:
+            - --global.checknewversion=false
+            - --global.sendanonymoususage=false
+            - --entrypoints.web.address=:8000
+            - --entrypoints.websecure.address=:8443
+            - --entrypoints.websecure.http.tls=true
+            - --entrypoints.traefik.address=:8080
+            - --ping=true
+            - --providers.kubernetesingress=true
+            - --providers.kubernetesingress.namespaces={{ .Release.Namespace }}
+            - --providers.kubernetesingress.disableclusterscoperesources=true
+            - --providers.kubernetesingress.ingressclass={{ include "blog.ingressClass" . }}
+          ports:
+            - {name: web, containerPort: 8000}
+            - {name: websecure, containerPort: 8443}
+            - {name: ping, containerPort: 8080}
+          readinessProbe:
+            httpGet: {path: /ping, port: ping}
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: {path: /ping, port: ping}
+            periodSeconds: 15
+          resources: {{- toYaml $controller.resources | nindent 12 }}
+{{- end }}

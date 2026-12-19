@@ -1,0 +1,20 @@
+# blog-rs Helm Charts
+
+[blog Chart](charts/blog) 部署 Pingora 前端网关、Axum 后端、PostgreSQL 和 Valkey。默认仅前端网关接收外部请求。安装前请阅读[部署说明](charts/blog/README.md)并核对 [values.yaml](charts/blog/values.yaml) 中的镜像、存储与入口配置。
+
+## 离线检查
+
+从本仓库根目录执行。以下检查只需要 Helm 和 Bash，无需连接集群。
+
+```bash
+helm lint --strict charts/blog
+bash scripts/test_helm_routing.sh
+```
+
+## 部署准备
+
+1. 在[应用仓库](https://github.com/blog-rs/blog-rs)构建前后端镜像，或提供集群可拉取的已有镜像。并列克隆时，构建脚本位于 `../blog-rs/scripts/build_images.sh`。
+2. 按[部署说明](charts/blog/README.md)选择 Ingress 或 Envoy Gateway，确认目标集群和命名空间后再安装。
+3. 首次安装后使用[初始化脚本](scripts/helm_setup.py)创建站点管理员。脚本需要 Python 3 和 kubectl。
+
+请将生产凭据保存在集群 Secret 中，避免提交本地配置、渲染结果或 kubeconfig。

@@ -1,0 +1,31 @@
+验证服务
+  helm test {{ .Release.Name }} -n {{ .Release.Namespace }} --logs
+
+首次初始化（在仓库根目录运行，替换用户名和邮箱）
+  python3 scripts/helm_setup.py {{ .Release.Namespace }} {{ .Release.Name }} owner owner@example.org
+
+{{- if (.Values.envoyGateway | default dict).enabled }}
+Envoy Gateway 入口 {{ .Values.publicUrl }}
+  kubectl -n {{ .Release.Namespace }} describe httproute {{ .Release.Name }}-frontend
+{{- with .Values.envoyGateway.backendHostname }}
+后端 API {{ (urlParse $.Values.publicUrl).scheme }}://{{ . }}/api/v1
+  kubectl -n {{ $.Release.Namespace }} describe httproute {{ $.Release.Name }}-backend
+{{- end }}
+{{- if .Values.envoyGateway.existingGateway.name }}
+  kubectl -n {{ .Values.envoyGateway.existingGateway.namespace | default .Release.Namespace }} get gateway {{ .Values.envoyGateway.existingGateway.name }}
+{{- else }}
+  kubectl -n {{ .Release.Namespace }} describe gateway {{ .Release.Name }}-frontend
+  kubectl get service -A -l gateway.envoyproxy.io/owning-gateway-namespace={{ .Release.Namespace }},gateway.envoyproxy.io/owning-gateway-name={{ .Release.Name }}-frontend
+{{- end }}
+{{- else if .Values.ingress.controller.enabled }}
+自建 Traefik 入口，使用主机名 {{ (urlParse .Values.publicUrl).hostname }} 和下列服务的实际端口
+  kubectl -n {{ .Release.Namespace }} get service {{ .Release.Name }}-ingress
+{{- else if .Values.ingress.enabled }}
+站点入口 {{ .Values.publicUrl }}
+{{- else }}
+本机预览
+  kubectl -n {{ .Release.Namespace }} port-forward service/{{ .Release.Name }}-frontend 4321:80
+  http://127.0.0.1:4321/
+{{- end }}
+
+卸载保留 PVC 和自动生成的 Secret。删除命名空间会同时删除这些资源。

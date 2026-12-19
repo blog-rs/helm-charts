@@ -1,0 +1,60 @@
+{{- if .Values.valkey.enabled }}
+{{- $ctx := dict "root" . "component" "valkey" }}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ .Release.Name }}-valkey
+  labels:
+    {{- include "blog.labels" $ctx | nindent 4 }}
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels:
+      {{- include "blog.selector" $ctx | nindent 6 }}
+  template:
+    metadata:
+      labels:
+        {{- include "blog.selector" $ctx | nindent 8 }}
+    spec:
+      {{- include "blog.pod" (dict "root" . "uid" 999 "gid" 1000) | nindent 6 }}
+      containers:
+        - name: valkey
+          image: {{ .Values.valkey.image | quote }}
+          imagePullPolicy: {{ .Values.imagePullPolicy }}
+          {{- include "blog.security" . | nindent 10 }}
+          ports:
+            - name: valkey
+              containerPort: 6379
+          env:
+            - name: REDISCLI_AUTH
+              valueFrom:
+                secretKeyRef:
+                  name: {{ include "blog.secret" . }}
+                  key: valkey-password
+          # 从 stdin 读配置，避免密码出现在进程参数里。
+          command: [sh, -ec]
+          args:
+            - |
+              exec valkey-server - --appendonly yes <<EOF
+              requirepass $REDISCLI_AUTH
+              EOF
+          readinessProbe:
+            exec:
+              command: [sh, -ec, "valkey-cli ping | grep -qx PONG"]
+            periodSeconds: 5
+            timeoutSeconds: 3
+          volumeMounts:
+            - name: data
+              mountPath: /data
+            - name: tmp
+              mountPath: /tmp
+          resources: {{- toYaml .Values.valkey.resources | nindent 12 }}
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: {{ .Release.Name }}-valkey
+        - name: tmp
+          emptyDir: {}
+{{- end }}
