@@ -18,3 +18,9 @@ bash scripts/test_helm_routing.sh
 3. 首次安装后使用[初始化脚本](scripts/helm_setup.py)创建站点管理员。脚本需要 Python 3 和 kubectl。
 
 请将生产凭据保存在集群 Secret 中，避免提交本地配置、渲染结果或 kubeconfig。
+
+## GHCR 发布审批
+
+PR 只运行检查。合并到 `dev` 或 `main` 后，在 [Helm Chart CI](https://github.com/blog-rs/helm-charts/actions/workflows/ci.yml) 核对提交与打包结果。指定管理员选择 **Review deployments**，批准 `public-packages` 后，流水线自动发布到 `oci://ghcr.io/blog-rs/charts/blog` 并匿名拉取比对。拒绝审批会阻止推送。
+
+版本标签需要与 Chart 版本一致。已发布版本的内容不能覆盖，修改 Chart 时请更新版本号。应用 Release 会使用对应 Helm Release 的原始归档。管理员变更时同步更新仓库环境的必需审核人。
