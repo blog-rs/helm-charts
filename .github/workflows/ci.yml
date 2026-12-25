@@ -106,6 +106,7 @@ jobs:
           fi
           mkdir -p dist
           helm package charts/blog --destination dist
+          tar -xOf dist/blog-*.tgz blog/LICENSE | cmp - LICENSE
           helm lint --strict dist/blog-*.tgz
           (cd dist && sha256sum blog-*.tgz > SHA256SUMS)
       - name: Upload packaged Helm chart
