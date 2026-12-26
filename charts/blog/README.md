@@ -36,8 +36,17 @@ kubectl get storageclass
 默认使用 GHCR 上的 Linux AMD64 前后端镜像。本地导入时请设置 `--set frontend.image=blog-frontend:local --set backend.image=blog-backend:local`。如果节点已缓存 [values.yaml](values.yaml) 的镜像，可跳过这一步。应用镜像可按[镜像构建说明](https://github.com/blog-rs/blog-rs/blob/dev/frontend/README.md#docker-镜像)生成。本地测试使用 fixtures 构建静态文件，浏览器仍会请求真实后端，数据库初始为空。
 
 ```bash
-# 源码仓库与 helm-charts 并列克隆时，在源码仓库构建镜像
+# 默认在 Linux 上用 Melange + apko 构建，直接把 OCI 归档传给 k3s。
 (cd ../blog-rs && BLOG_DATA_SOURCE=fixtures BLOG_ENV=ci ./scripts/build_images.sh)
+for service in backend frontend; do
+  ssh "debian@$K3S_HOST" 'sudo -n k3s ctr images import -' < "../blog-rs/artifacts/images/blog-$service.tar"
+done
+```
+
+如需使用 Docker 构建并一起导入数据库、缓存和辅助工具镜像，可改用以下命令。
+
+```bash
+(cd ../blog-rs && BLOG_DATA_SOURCE=fixtures BLOG_ENV=ci ./scripts/build_images.sh --builder docker)
 docker pull postgres:17-alpine
 docker pull valkey/valkey:8-alpine
 docker pull busybox:1.37.0
@@ -47,7 +56,7 @@ docker save blog-frontend:local blog-backend:local postgres:17-alpine valkey/val
 
 本机与节点需使用相同平台的镜像。默认拉取策略为 `IfNotPresent`。更新镜像建议使用新标签并更新 `frontend.image`、`backend.image`，重复导入相同标签不会让运行中的 Pod 自动更新。
 
-Pingora 网关和 Axum 后端均拦截 Anthropic 爬虫，前端还通过 `robots.txt` 声明全站禁抓。默认的 `0.0.1-alpha` 镜像早于本次协议和规则更新。要启用完整规则，请将 `frontend.image` 和 `backend.image` 指向包含本次修改的构建。可用 `Claude-SearchBot` 作为 User-Agent 验证，访问 `/robots.txt` 应返回 200，访问首页应返回 403。
+Pingora 网关和 Axum 后端均拦截 Anthropic 爬虫，前端还通过 `robots.txt` 声明全站禁抓。默认镜像标签为 `0.0.2-alpha`。发布前可按上面的步骤导入同版本的本地构建。可用 `Claude-SearchBot` 作为 User-Agent 验证，访问 `/robots.txt` 应返回 200，访问首页应返回 403。
 
 ## 安装、初始化和验证
 

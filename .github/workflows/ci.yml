@@ -68,18 +68,17 @@ jobs:
   trivy-scan:
     name: trivy-scan
     runs-on: ubuntu-latest
-    env:
-      TRIVY_IMAGE: >-
-        aquasec/trivy:0.77.0@sha256:6c905f47039ccead7e05e9c452b9a880e02d5a410d7eb6b70fa71fd9f7f54a36
     steps:
       - uses: actions/checkout@v7
       - name: Install Trivy on the runner
         run: |
           mkdir -p "$RUNNER_TEMP/bin"
-          docker pull "$TRIVY_IMAGE"
-          tool=$(docker create "$TRIVY_IMAGE")
-          trap 'docker rm "$tool" >/dev/null' EXIT
-          docker cp "$tool:/usr/local/bin/trivy" "$RUNNER_TEMP/bin/trivy"
+          cd "$RUNNER_TEMP"
+          curl -fsSL --retry 3 \
+            https://github.com/aquasecurity/trivy/releases/download/v0.77.0/trivy_0.77.0_Linux-64bit.tar.gz \
+            -o trivy.tgz
+          echo "c9504e6ff8184b91e8e7266c84ad8538f76347f1e5488e07cb083855883cd9a6  trivy.tgz" | sha256sum -c -
+          tar -xzf trivy.tgz -C bin trivy
           echo "$RUNNER_TEMP/bin" >> "$GITHUB_PATH"
       - name: Scan Helm chart and repository secrets with Trivy
         run: |
