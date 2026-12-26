@@ -10,11 +10,11 @@ existingSecret: ""
 storageClassName: ""  # 留空使用集群默认 StorageClass
 
 frontend:
-  image: ghcr.io/blog-rs/blog-frontend:0.0.1-alpha
+  image: ghcr.io/blog-rs/blog-frontend:0.0.2-alpha
   replicas: 1
   resources: {}
 backend:
-  image: ghcr.io/blog-rs/blog-backend:0.0.1-alpha
+  image: ghcr.io/blog-rs/blog-backend:0.0.2-alpha
   storage: 1Gi
   resources: {}
 # 默认启用集群内网络隔离：仅允许前端网关（及 smoke 测试）访问后端 8080，

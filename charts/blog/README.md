@@ -47,7 +47,7 @@ docker save blog-frontend:local blog-backend:local postgres:17-alpine valkey/val
 
 本机与节点需使用相同平台的镜像。默认拉取策略为 `IfNotPresent`。更新镜像建议使用新标签并更新 `frontend.image`、`backend.image`，重复导入相同标签不会让运行中的 Pod 自动更新。
 
-Pingora 网关和 Axum 后端均拦截 Anthropic 爬虫，前端还通过 `robots.txt` 声明全站禁抓。默认的 `0.0.1-alpha` 镜像早于本次协议和规则更新。要启用完整规则，请将 `frontend.image` 和 `backend.image` 指向包含本次修改的构建。可用 `Claude-SearchBot` 作为 User-Agent 验证，访问 `/robots.txt` 应返回 200，访问首页应返回 403。
+Pingora 网关和 Axum 后端均拦截 Anthropic 爬虫，前端还通过 `robots.txt` 声明全站禁抓。默认镜像标签为 `0.0.2-alpha`。发布前可按上面的步骤导入同版本的本地构建。可用 `Claude-SearchBot` 作为 User-Agent 验证，访问 `/robots.txt` 应返回 200，访问首页应返回 403。
 
 ## 安装、初始化和验证
 
