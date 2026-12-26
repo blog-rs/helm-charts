@@ -36,8 +36,17 @@ kubectl get storageclass
 默认使用 GHCR 上的 Linux AMD64 前后端镜像。本地导入时请设置 `--set frontend.image=blog-frontend:local --set backend.image=blog-backend:local`。如果节点已缓存 [values.yaml](values.yaml) 的镜像，可跳过这一步。应用镜像可按[镜像构建说明](https://github.com/blog-rs/blog-rs/blob/dev/frontend/README.md#docker-镜像)生成。本地测试使用 fixtures 构建静态文件，浏览器仍会请求真实后端，数据库初始为空。
 
 ```bash
-# 源码仓库与 helm-charts 并列克隆时，在源码仓库构建镜像
+# 默认在 Linux 上用 Melange + apko 构建，直接把 OCI 归档传给 k3s。
 (cd ../blog-rs && BLOG_DATA_SOURCE=fixtures BLOG_ENV=ci ./scripts/build_images.sh)
+for service in backend frontend; do
+  ssh "debian@$K3S_HOST" 'sudo -n k3s ctr images import -' < "../blog-rs/artifacts/images/blog-$service.tar"
+done
+```
+
+如需使用 Docker 构建并一起导入数据库、缓存和辅助工具镜像，可改用以下命令。
+
+```bash
+(cd ../blog-rs && BLOG_DATA_SOURCE=fixtures BLOG_ENV=ci ./scripts/build_images.sh --builder docker)
 docker pull postgres:17-alpine
 docker pull valkey/valkey:8-alpine
 docker pull busybox:1.37.0
