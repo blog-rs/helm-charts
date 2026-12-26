@@ -2,5 +2,7 @@ apiVersion: v2
 name: blog
 description: Bilingual blog with a Pingora gateway, Axum API, PostgreSQL and Valkey
 type: application
-version: 0.0.1-alpha
+version: 0.0.1-alpha.1
 appVersion: "0.0.1-alpha"
+annotations:
+  org.opencontainers.image.licenses: "LicenseRef-MITNC-1.0"

@@ -1,5 +1,8 @@
 # blog-rs Helm Charts
 
+> **blog-rs 采用源码可用（Source Available）许可证，不是开源软件。**
+> 项目采用 [MIT + NO CLAUDE 许可证（MITNC-1.0）](LICENSE)。第 2 条明确排除 Anthropic 及其关联方，因此不符合 [OSI 开源定义第 5 条](https://opensource.org/osd)。第三方组件和素材保留各自的许可证。
+
 [blog Chart](charts/blog) 部署 Pingora 前端网关、Axum 后端、PostgreSQL 和 Valkey。默认仅前端网关接收外部请求。安装前请阅读[部署说明](charts/blog/README.md)并核对 [values.yaml](charts/blog/values.yaml) 中的镜像、存储与入口配置。
 
 ## 离线检查

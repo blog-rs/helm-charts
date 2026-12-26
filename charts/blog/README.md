@@ -1,5 +1,8 @@
 # 用 Helm 部署博客
 
+> **blog-rs 采用源码可用（Source Available）许可证，不是开源软件。**
+> 项目采用 [MIT + NO CLAUDE 许可证（MITNC-1.0）](LICENSE)。第 2 条明确排除 Anthropic 及其关联方，因此不符合 [OSI 开源定义第 5 条](https://opensource.org/osd)。第三方组件和素材保留各自的许可证。
+
 从 `helm-charts` 仓库根目录执行。默认配置适合单节点 k3s 本地测试。默认部署前端、后端、PostgreSQL、Valkey 和指向前端的 Ingress，复用集群默认控制器。测试域名为 `blog.test`，仅在可信网络使用开发配置。
 
 | 组件 | Service 端口 | 数据 |
@@ -43,6 +46,8 @@ docker save blog-frontend:local blog-backend:local postgres:17-alpine valkey/val
 ```
 
 本机与节点需使用相同平台的镜像。默认拉取策略为 `IfNotPresent`。更新镜像建议使用新标签并更新 `frontend.image`、`backend.image`，重复导入相同标签不会让运行中的 Pod 自动更新。
+
+Pingora 网关和 Axum 后端均拦截 Anthropic 爬虫，前端还通过 `robots.txt` 声明全站禁抓。默认的 `0.0.1-alpha` 镜像早于本次协议和规则更新。要启用完整规则，请将 `frontend.image` 和 `backend.image` 指向包含本次修改的构建。可用 `Claude-SearchBot` 作为 User-Agent 验证，访问 `/robots.txt` 应返回 200，访问首页应返回 403。
 
 ## 安装、初始化和验证
 
