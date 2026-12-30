@@ -78,6 +78,45 @@ kubectl -n blog-test port-forward service/blog-frontend 4321:80
 
 `helm test` 不写入业务数据。它检查后端就绪状态、经网关转发的初始化状态、robots 和中英文文章列表外壳。初始化后还检查站点设置、双语 RSS 和 sitemap。浏览器验收时，发布一篇文章，新建会话分别直达并刷新 `/articles/<slug>` 和 `/en/articles/<slug>`，确认地址、界面语言和正文。
 
+## 构建服务的读取配额
+
+使用包含独立 CI 配额功能的前后端镜像后，可在 values 中同时为两个服务配置摘要和每分钟读取次数。默认关闭。
+
+```yaml
+ciReads:
+  tokenSha256: ""
+  perMinute: 1200
+```
+
+构建端的 `BLOG_CI_TOKEN` 应为 32 字节随机数编码成的 64 个十六进制字符。将 `printf '%s' "$BLOG_CI_TOKEN" | shasum -a 256 | cut -d ' ' -f 1` 的输出填入 `tokenSha256`，保留引号。禁止把原始密钥写入 values。`perMinute` 必须是 1 到 60000 的整数。后端通过 Valkey 对相同凭证合并计数，网关另有每进程配额。普通访客、已登录的 `root` 和登录接口保留原有限制。
+
+## 独立监控端口和 EOL 推送
+
+`monitoring.enabled` 默认是 `false`。启用时需要包含独立指标监听的新后端和网关镜像，先将 `backend.image` 与 `frontend.image` 指向对应构建。旧镜像不能使用新监控端口。应用 Chart 默认不安装监控栈，也不为抓取端口创建 Service、Ingress 或 HTTPRoute。
+
+如需独立的 Prometheus、Grafana 看板、Trivy 漏洞列表和合规报告，请按 [blog-monitoring 安装说明](../blog-monitoring/README.md) 配置两个发布。直接抓取时开启 `monitoring.enabled=true` 和 `monitoring.headlessServices=true`，保留 `networkPolicy.enabled=true`，并将 `monitoring.site` 设为与监控 Chart 的 `blog.site` 相同的值。该模式只为 9464 和 9465 创建无头 ClusterIP Service，继续要求同一份 `metrics-token`。无需另开 PodMonitor。应用发布名最多 46 个字符。
+
+测试虚拟机可显式关闭 Ingress 与 Envoy Gateway 并设置 `frontend.nodePort` 为 30000–32767，默认 0 表示关闭。此开关只影响前端网关。请限制节点监听地址和访问来源，确保 `publicUrl` 包含实际使用的地址与端口。
+
+以下示例假设已经安装 Prometheus Operator、Pushgateway 和 Grafana，并且应用源码与部署仓库位于同级目录。从 Helm 仓库根目录运行。填写实际的镜像、命名空间与接收地址。
+
+```bash
+helm upgrade --install blog charts/blog -n blog --create-namespace \
+  --set-string backend.image="$BLOG_BACKEND_IMAGE" \
+  --set-string frontend.image="$BLOG_FRONTEND_IMAGE" \
+  --set monitoring.enabled=true,monitoring.podMonitor=true \
+  --set-string monitoring.prometheusNamespace=monitoring \
+  --set-string monitoring.pushgatewayURL=http://pushgateway.monitoring.svc:9091 \
+  --set-file monitoring.rules=../blog-rs/monitoring/blog.rules.yml \
+  --set-file monitoring.grafanaDashboard=../blog-rs/monitoring/grafana/dashboards/blog.json
+```
+
+- 两个 PodMonitor 从应用 Secret 引用 `metrics-token`。抓取任务名为 `blog-backend` 与 `blog-gateway`，`blog_site` 默认为命名空间与发布名的连字符拼接，也可通过 `monitoring.site` 设置。开启默认 NetworkPolicy 后，9464 与 9465 只接受来自指定命名空间且符合 `monitoring.prometheusPodLabels` 的 Pod。检查 CNI 是否执行策略。
+- 使用 `monitoring.prometheusLabels` 满足已有 Prometheus 的 PodMonitor 和 PrometheusRule 选择器。共享 Prometheus 实例只需提供一次 `monitoring.rules`，并配置独立的 Pushgateway 抓取任务，开启 `honor_labels: true`。规则中的监控自身检查依赖 [应用提供的任务名](https://github.com/blog-rs/blog-rs/blob/dev/monitoring/prometheus.yml)。
+- 只在有受限内网的场景使用示例 HTTP 地址。使用 HTTPS Bearer 入口时将 `monitoring.pushgatewayTokenSecret` 设为本命名空间中包含 `token` 的 Secret 名称。留空推送地址时只抓取运行中的应用，严格模式退出前的判定依靠日志。
+- `monitoring.eolAlertDaysBefore` 和 `monitoring.eolRecheckHours` 默认分别为 30 天和 1 小时。应用直接推送生命周期快照，通知接收端由现有 Alertmanager 管理。
+- `monitoring.grafanaDashboard` 会生成带 `grafana_dashboard=1` 标签的 ConfigMap。Grafana 需要能发现该 ConfigMap，并使用 UID 为 `blog-prometheus` 的 Prometheus 数据源。同一 Grafana 只导入一次。关闭遥测的配置见[监控说明](https://github.com/blog-rs/blog-rs/tree/dev/monitoring)。
+
 ## 选择入口
 
 **同一个 release 只能启用 Ingress 或 Envoy Gateway 其中之一。** 默认 `ingress.enabled=true`。如果同时启用两种入口，`helm lint`、`helm template`、安装和升级都会报错。可以同时关闭两者使用端口转发。执行 `scripts/test_helm_routing.sh` 可离线验证这些规则。
@@ -120,7 +159,7 @@ ingress:
   tlsSecretName: blog-tls
 ```
 
-`publicUrl` 只填来源地址，不带路径或尾斜杠。它决定后端公开地址、网关转发协议和 Ingress 主机名。生产环境请限制可直接访问后端的来源，按实际拓扑收窄可信代理范围。初始化后将站点设置 `site.base_url` 设为前端公开地址。RSS 和 sitemap 由后端按请求生成，发布和下线无需重建。构建期的 robots.txt 仍依赖 `BLOG_SITE_URL`。
+`publicUrl` 只填来源地址，不带路径或尾斜杠。它决定后端公开地址、网关转发协议和 Ingress 主机名。生产环境请限制可直接访问后端的来源，按实际拓扑收窄可信代理范围。Chart 将 `publicUrl` 同时传给网关和后端的 `BLOG_PUBLIC_BASE_URL`。支持此设置的镜像会在运行时统一规范链接、robots.txt、RSS 和 sitemap，后台的 `site.base_url` 为只读。构建时仍需设置相同的 `BLOG_SITE_URL`。
 
 ### Envoy Gateway
 
@@ -194,7 +233,7 @@ curl --noproxy '*' --resolve frontend.chickun.org:443:10.211.55.12 https://front
 curl --noproxy '*' --resolve frontend.chickun.org:443:10.211.55.12 https://frontend.chickun.org/api/v1/setup
 ```
 
-在已有站点更新时，先确认镜像标签和证书 Secret。新建站点应先仅在集群内部完成初始化，并将站点设置中的 `site.base_url` 更新为前端地址。前端构建使用 `BLOG_SITE_URL=https://frontend.chickun.org`、`BLOG_DATA_SOURCE=api`、`BLOG_ENV=prod` 和构建容器可达的 `BLOG_API_ORIGIN`。首建确实为空时，可显式传入 `BLOG_ALLOW_EMPTY_SITE=true`，后续恢复默认空站检查。
+在已有站点更新时，先确认镜像标签和证书 Secret。新建站点应先仅在集群内部完成初始化，并核对 `GET /api/v1/settings` 的 `site.base_url` 与 `publicUrl` 一致。前端构建使用 `BLOG_SITE_URL=https://frontend.chickun.org`、`BLOG_DATA_SOURCE=api`、`BLOG_ENV=prod` 和构建容器可达的 `BLOG_API_ORIGIN`。首建确实为空时，可显式传入 `BLOG_ALLOW_EMPTY_SITE=true`，后续恢复默认空站检查。
 
 ```bash
 helm upgrade --install blog charts/blog -n blog --create-namespace --wait -f charts/blog/values-chickun.yaml

@@ -14,6 +14,10 @@ concurrency:
 permissions:
   contents: read
 
+env:
+  TRIVY_DISABLE_TELEMETRY: 'true'
+  TRIVY_SKIP_VERSION_CHECK: 'true'
+
 jobs:
   helm-and-yaml:
     name: helm / yaml
@@ -28,6 +32,24 @@ jobs:
         run: python -m pip install -r requirements-style.txt
       - name: Lint Helm chart
         run: helm lint --strict charts/blog
+      - name: Verify and test the monitoring chart
+        run: |
+          helm repo add aqua https://aquasecurity.github.io/helm-charts/
+          helm dependency build --skip-refresh charts/blog-monitoring
+          (cd charts/blog-monitoring && sha256sum --check upstream.sha256)
+          helm lint --strict charts/blog-monitoring
+          helm lint --strict charts/blog-monitoring -f charts/blog-monitoring/values-arm64.yaml
+          python -m unittest discover -s scripts -p 'test_monitoring*.py'
+          mkdir -p "$RUNNER_TEMP/monitoring-artifact"
+          helm package charts/blog-monitoring --destination "$RUNNER_TEMP/monitoring-artifact"
+          cd "$RUNNER_TEMP/monitoring-artifact"
+          helm lint --strict blog-monitoring-*.tgz
+          sha256sum blog-monitoring-*.tgz > SHA256SUMS
+      - name: Upload the self-contained monitoring chart
+        uses: actions/upload-artifact@v7
+        with:
+          name: monitoring-chart-package
+          path: ${{ runner.temp }}/monitoring-artifact/
       - name: Run Helm routing checks
         run: bash scripts/test_helm_routing.sh
       - name: Validate chart templates and rendered YAML style
@@ -37,7 +59,9 @@ jobs:
           yamllint --strict -c .yamllint.yaml \
             .github/workflows .yamllint.yaml \
             charts/blog/Chart.yaml charts/blog/values.yaml \
-            charts/blog/values-chickun.yaml
+            charts/blog/values-chickun.yaml trivy.yaml \
+            charts/blog-monitoring/Chart.yaml charts/blog-monitoring/values*.yaml \
+            charts/blog-monitoring/files/*.yml charts/blog-monitoring/files/{rules,tests}/*.yml
 
   google-style:
     name: google-style
@@ -70,6 +94,16 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+      - uses: azure/setup-helm@v4
+      - uses: actions/setup-python@v7
+        with:
+          python-version: '3.12'
+      - name: Prepare the pinned Trivy Operator chart
+        run: |
+          python -m pip install PyYAML==6.0.3
+          helm repo add aqua https://aquasecurity.github.io/helm-charts/
+          helm dependency build --skip-refresh charts/blog-monitoring
+          (cd charts/blog-monitoring && sha256sum --check upstream.sha256)
       - name: Install Trivy on the runner
         run: |
           mkdir -p "$RUNNER_TEMP/bin"
@@ -90,6 +124,7 @@ jobs:
           trivy config --skip-version-check --exit-code 1 \
             --severity HIGH,CRITICAL \
             --helm-set ingress.controller.enabled=true charts/blog
+          python scripts/check_monitoring_scan.py
           trivy fs --skip-version-check --scanners secret --exit-code 1 .
 
   package-chart:

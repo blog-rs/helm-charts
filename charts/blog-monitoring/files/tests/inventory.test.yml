@@ -1,0 +1,89 @@
+rule_files: [/etc/blog-config/security.rules.yml]
+evaluation_interval: 1m
+tests:
+  - name: Active and retired reports remain distinct even for shared images and init containers
+    interval: 1m
+    input_series:
+      - series: 'up{job="blog-pods"}'
+        values: '1+0x20 0+0x24'
+      - series: >-
+          kube_pod_owner{job="blog-pods",namespace="ns",pod="p",uid="u",owner_kind="ReplicaSet",owner_name="new",
+          owner_is_controller="true"}
+        values: '1+0x45'
+      - series: 'kube_pod_status_phase{job="blog-pods",namespace="ns",pod="p",uid="u",phase="Running"}'
+        values: '1+0x45'
+      - series: >-
+          kube_pod_container_info{job="blog-pods",namespace="ns",pod="p",uid="u",container="app",
+          image_id="reg/app@sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"}
+        values: '1+0x45'
+      - series: >-
+          kube_pod_init_container_info{job="blog-pods",namespace="ns",pod="p",uid="u",container="init",
+          image_id="reg/init@sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
+        values: '1+0x45'
+      - series: >-
+          trivy_image_info{job="trivy-operator",namespace="ns",resource_kind="ReplicaSet",resource_name="new",
+          container_name="init",name="matching",
+          image_digest="sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
+        values: '1+0x45'
+      - series: >-
+          trivy_image_info{job="trivy-operator",namespace="ns",resource_kind="ReplicaSet",resource_name="old",
+          container_name="init",name="old",
+          image_digest="sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"}
+        values: '1+0x45'
+      - series: >-
+          trivy_image_info{job="trivy-operator",namespace="ns",resource_kind="ReplicaSet",resource_name="new",
+          container_name="app",name="different",
+          image_digest="sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"}
+        values: '1+0x45'
+      - series: >-
+          trivy_vulnerability_id{job="trivy-operator",namespace="ns",name="old",image_repository="init",
+          severity="Critical"}
+        values: '1+0x45'
+    promql_expr_test:
+      - expr: 'trivy:report_scope'
+        eval_time: 5m
+        exp_samples:
+          - labels: 'trivy:report_scope{namespace="ns",name="matching",scope="Running"}'
+            value: 1
+          - labels: 'trivy:report_scope{namespace="ns",name="old",scope="Inactive"}'
+            value: 1
+          - labels: 'trivy:report_scope{namespace="ns",name="different",scope="Unknown"}'
+            value: 1
+      - expr: 'count(trivy:report_scope{scope="Unknown"})'
+        eval_time: 23m
+        exp_samples:
+          - {labels: '{}', value: 3}
+      - expr: 'count(blog:container_without_report:running)'
+        eval_time: 5m
+        exp_samples:
+          - {labels: '{}', value: 1}
+    alert_rule_test:
+      - eval_time: 19m
+        alertname: TrivyCriticalVulnerabilities
+        exp_alerts: []
+      - eval_time: 40m
+        alertname: TrivyCriticalVulnerabilities
+        exp_alerts:
+          - exp_labels: {severity: critical, namespace: ns, image_repository: init}
+            exp_annotations:
+              summary: 'ns 中的 init 有严重漏洞，请核对修复版本'
+      - eval_time: 28m
+        alertname: PodInventoryUnavailable
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: Pod 清单采集异常，漏洞关联状态待确认
+  - name: Pending pods alert but completed jobs do not
+    interval: 1m
+    input_series:
+      - series: 'kube_pod_status_phase{job="blog-pods",namespace="ns",pod="pending",phase="Pending"}'
+        values: '1+0x15'
+      - series: 'kube_pod_status_phase{job="blog-pods",namespace="ns",pod="done",phase="Succeeded"}'
+        values: '1+0x15'
+    alert_rule_test:
+      - eval_time: 12m
+        alertname: PodNotReady
+        exp_alerts:
+          - exp_labels: {severity: warning, namespace: ns, pod: pending}
+            exp_annotations:
+              summary: ns/pending 连续 10 分钟未就绪

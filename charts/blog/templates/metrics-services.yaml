@@ -1,0 +1,27 @@
+{{- if .Values.monitoring.headlessServices }}
+{{- if gt (len .Release.Name) 46 }}
+{{- fail "use a release name of at most 46 characters for metrics DNS discovery" }}
+{{- end }}
+{{- if not (and .Values.monitoring.enabled .Values.networkPolicy.enabled) }}
+{{- fail "monitoring.headlessServices requires monitoring.enabled and networkPolicy.enabled" }}
+{{- end }}
+{{- range $component, $port := dict "backend" 9464 "frontend" 9465 }}
+{{- $ctx := dict "root" $ "component" $component }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ $.Release.Name }}-{{ $component }}-metrics
+  labels:
+    {{- include "blog.labels" $ctx | nindent 4 }}
+spec:
+  type: ClusterIP
+  clusterIP: None
+  selector:
+    {{- include "blog.selector" $ctx | nindent 4 }}
+  ports:
+    - name: metrics
+      port: {{ $port }}
+      targetPort: metrics
+{{- end }}
+{{- end }}

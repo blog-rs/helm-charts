@@ -1,0 +1,2274 @@
+{
+  "uid": "blog-security",
+  "title": "Blog · 漏洞与合规",
+  "description": "展示 Trivy Operator 当前持有的工作负载报告。一个漏洞影响多个容器或软件包时分别列出。合规结果覆盖整个集群。",
+  "tags": [
+    "blog-rs",
+    "Trivy",
+    "security"
+  ],
+  "schemaVersion": 41,
+  "version": 1,
+  "editable": false,
+  "graphTooltip": 1,
+  "timezone": "browser",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "refresh": "30s",
+  "templating": {
+    "list": [
+      {
+        "name": "ns",
+        "label": "命名空间",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        },
+        "type": "query",
+        "multi": false,
+        "includeAll": true,
+        "allValue": ".*",
+        "hide": 0,
+        "skipUrlSync": false,
+        "datasource": {
+          "type": "prometheus",
+          "uid": "blog-prometheus"
+        },
+        "sort": 1,
+        "refresh": 1,
+        "query": {
+          "query": "label_values(trivy_image_vulnerabilities{job=\"trivy-operator\"}, namespace)",
+          "refId": "nsQuery"
+        },
+        "definition": "label_values(trivy_image_vulnerabilities{job=\"trivy-operator\"}, namespace)"
+      },
+      {
+        "name": "repo",
+        "label": "镜像",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        },
+        "type": "query",
+        "multi": false,
+        "includeAll": true,
+        "allValue": ".*",
+        "hide": 0,
+        "skipUrlSync": false,
+        "datasource": {
+          "type": "prometheus",
+          "uid": "blog-prometheus"
+        },
+        "sort": 1,
+        "refresh": 1,
+        "query": {
+          "query": "label_values(trivy_image_vulnerabilities{job=\"trivy-operator\",namespace=~\"${ns:regex}\"}, image_repository)",
+          "refId": "repoQuery"
+        },
+        "definition": "label_values(trivy_image_vulnerabilities{job=\"trivy-operator\",namespace=~\"${ns:regex}\"}, image_repository)"
+      },
+      {
+        "name": "scope",
+        "label": "关联状态",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        },
+        "type": "custom",
+        "multi": false,
+        "includeAll": true,
+        "allValue": ".*",
+        "hide": 0,
+        "skipUrlSync": false,
+        "query": "运行中 : Running,非运行中 : Inactive,待确认 : Unknown",
+        "options": [
+          {
+            "text": "运行中",
+            "value": "Running",
+            "selected": false
+          },
+          {
+            "text": "非运行中",
+            "value": "Inactive",
+            "selected": false
+          },
+          {
+            "text": "待确认",
+            "value": "Unknown",
+            "selected": false
+          }
+        ]
+      },
+      {
+        "name": "level",
+        "label": "漏洞等级",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        },
+        "type": "custom",
+        "multi": false,
+        "includeAll": true,
+        "allValue": ".*",
+        "hide": 0,
+        "skipUrlSync": false,
+        "query": "Critical,High,Medium,Low,Unknown",
+        "options": [
+          {
+            "selected": false,
+            "text": "Critical",
+            "value": "Critical"
+          },
+          {
+            "selected": false,
+            "text": "High",
+            "value": "High"
+          },
+          {
+            "selected": false,
+            "text": "Medium",
+            "value": "Medium"
+          },
+          {
+            "selected": false,
+            "text": "Low",
+            "value": "Low"
+          },
+          {
+            "selected": false,
+            "text": "Unknown",
+            "value": "Unknown"
+          }
+        ]
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "已扫描镜像",
+      "description": "依据镜像仓库、摘要和标签去重。未生成报告的镜像不计入。",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "blog-prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blog-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "count(count by (image_registry, image_repository, image_digest, image_tag) ((trivy_image_vulnerabilities{job=\"trivy-operator\",namespace=~\"${ns:regex}\",image_repository=~\"${repo:regex}\"} and on(namespace, name) (trivy:report_scope{scope=~\"${scope:regex}\"} or on(namespace, name) trivy_image_info{job=\"trivy-operator\",scope=~\"${scope:regex}\"})))) and on() (max(up{job=\"trivy-operator\"}) == 1)",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "暂无报告",
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#63c9ad"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "textMode": "value",
+        "wideLayout": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "严重 · Critical",
+      "description": "按命名空间、镜像和启用的关联状态统计。等级筛选只影响下方表格，保留全部等级的计数。",
+      "gridPos": {
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "blog-prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blog-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "(count((trivy_vulnerability_id{job=\"trivy-operator\",namespace=~\"${ns:regex}\",image_repository=~\"${repo:regex}\",severity=\"Critical\"} and on(namespace, name) (trivy:report_scope{scope=~\"${scope:regex}\"} or on(namespace, name) trivy_image_info{job=\"trivy-operator\",scope=~\"${scope:regex}\"}))) or (0 * count((trivy_image_vulnerabilities{job=\"trivy-operator\",namespace=~\"${ns:regex}\",image_repository=~\"${repo:regex}\"} and on(namespace, name) (trivy:report_scope{scope=~\"${scope:regex}\"} or on(namespace, name) trivy_image_info{job=\"trivy-operator\",scope=~\"${scope:regex}\"}))))) and on() (max(up{job=\"trivy-operator\"}) == 1)",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "暂无报告",
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#ff6577"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "textMode": "value",
+        "wideLayout": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "高危 · High",
+      "description": "按命名空间、镜像和启用的关联状态统计。等级筛选只影响下方表格，保留全部等级的计数。",
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "blog-prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blog-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "(count((trivy_vulnerability_id{job=\"trivy-operator\",namespace=~\"${ns:regex}\",image_repository=~\"${repo:regex}\",severity=\"High\"} and on(namespace, name) (trivy:report_scope{scope=~\"${scope:regex}\"} or on(namespace, name) trivy_image_info{job=\"trivy-operator\",scope=~\"${scope:regex}\"}))) or (0 * count((trivy_image_vulnerabilities{job=\"trivy-operator\",namespace=~\"${ns:regex}\",image_repository=~\"${repo:regex}\"} and on(namespace, name) (trivy:report_scope{scope=~\"${scope:regex}\"} or on(namespace, name) trivy_image_info{job=\"trivy-operator\",scope=~\"${scope:regex}\"}))))) and on() (max(up{job=\"trivy-operator\"}) == 1)",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "暂无报告",
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#ff9c62"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "textMode": "value",
+        "wideLayout": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "中危 · Medium",
+      "description": "按命名空间、镜像和启用的关联状态统计。等级筛选只影响下方表格，保留全部等级的计数。",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "blog-prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blog-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "(count((trivy_vulnerability_id{job=\"trivy-operator\",namespace=~\"${ns:regex}\",image_repository=~\"${repo:regex}\",severity=\"Medium\"} and on(namespace, name) (trivy:report_scope{scope=~\"${scope:regex}\"} or on(namespace, name) trivy_image_info{job=\"trivy-operator\",scope=~\"${scope:regex}\"}))) or (0 * count((trivy_image_vulnerabilities{job=\"trivy-operator\",namespace=~\"${ns:regex}\",image_repository=~\"${repo:regex}\"} and on(namespace, name) (trivy:report_scope{scope=~\"${scope:regex}\"} or on(namespace, name) trivy_image_info{job=\"trivy-operator\",scope=~\"${scope:regex}\"}))))) and on() (max(up{job=\"trivy-operator\"}) == 1)",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "暂无报告",
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#f2cc60"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "textMode": "value",
+        "wideLayout": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "低危 · Low",
+      "description": "按命名空间、镜像和启用的关联状态统计。等级筛选只影响下方表格，保留全部等级的计数。",
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "blog-prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blog-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "(count((trivy_vulnerability_id{job=\"trivy-operator\",namespace=~\"${ns:regex}\",image_repository=~\"${repo:regex}\",severity=\"Low\"} and on(namespace, name) (trivy:report_scope{scope=~\"${scope:regex}\"} or on(namespace, name) trivy_image_info{job=\"trivy-operator\",scope=~\"${scope:regex}\"}))) or (0 * count((trivy_image_vulnerabilities{job=\"trivy-operator\",namespace=~\"${ns:regex}\",image_repository=~\"${repo:regex}\"} and on(namespace, name) (trivy:report_scope{scope=~\"${scope:regex}\"} or on(namespace, name) trivy_image_info{job=\"trivy-operator\",scope=~\"${scope:regex}\"}))))) and on() (max(up{job=\"trivy-operator\"}) == 1)",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "暂无报告",
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#6eb7ff"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "textMode": "value",
+        "wideLayout": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "未分级",
+      "description": "按命名空间、镜像和启用的关联状态统计。等级筛选只影响下方表格，保留全部等级的计数。",
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "blog-prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blog-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "(count((trivy_vulnerability_id{job=\"trivy-operator\",namespace=~\"${ns:regex}\",image_repository=~\"${repo:regex}\",severity=\"Unknown\"} and on(namespace, name) (trivy:report_scope{scope=~\"${scope:regex}\"} or on(namespace, name) trivy_image_info{job=\"trivy-operator\",scope=~\"${scope:regex}\"}))) or (0 * count((trivy_image_vulnerabilities{job=\"trivy-operator\",namespace=~\"${ns:regex}\",image_repository=~\"${repo:regex}\"} and on(namespace, name) (trivy:report_scope{scope=~\"${scope:regex}\"} or on(namespace, name) trivy_image_info{job=\"trivy-operator\",scope=~\"${scope:regex}\"}))))) and on() (max(up{job=\"trivy-operator\"}) == 1)",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "暂无报告",
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#b7a6f7"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "textMode": "value",
+        "wideLayout": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "镜像漏洞清单",
+      "description": "默认保留全部报告和未修复项。运行中包括对应 Pod 的初始化容器，须与报告中的镜像摘要一致。非运行中包括已退役副本和已完成任务。待确认包含未匹配摘要或清单不可用的报告。",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 14
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "blog-prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blog-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "(trivy_vulnerability_id{job=\"trivy-operator\",namespace=~\"${ns:regex}\",image_repository=~\"${repo:regex}\",severity=~\"${level:regex}\"} * on(namespace, name) group_left(scope) (trivy:report_scope{scope=~\"${scope:regex}\"} or on(namespace, name) trivy_image_info{job=\"trivy-operator\",scope=~\"${scope:regex}\"}))",
+          "refId": "A",
+          "format": "table",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "—",
+          "custom": {
+            "align": "left",
+            "filterable": true,
+            "inspect": true,
+            "cellOptions": {
+              "type": "auto"
+            },
+            "wrapText": false
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "blue"
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "关联状态"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 116
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Running": {
+                        "text": "运行中",
+                        "color": "green",
+                        "index": 0
+                      },
+                      "Inactive": {
+                        "text": "非运行中",
+                        "color": "blue",
+                        "index": 1
+                      },
+                      "Unknown": {
+                        "text": "待确认",
+                        "color": "yellow",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "noValue",
+                "value": "待确认"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "等级"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 90
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Critical": {
+                        "index": 0,
+                        "text": "Critical",
+                        "color": "#ff6577"
+                      },
+                      "CRITICAL": {
+                        "index": 0,
+                        "text": "Critical",
+                        "color": "#ff6577"
+                      },
+                      "High": {
+                        "index": 1,
+                        "text": "High",
+                        "color": "#ff9c62"
+                      },
+                      "HIGH": {
+                        "index": 1,
+                        "text": "High",
+                        "color": "#ff9c62"
+                      },
+                      "Medium": {
+                        "index": 2,
+                        "text": "Medium",
+                        "color": "#f2cc60"
+                      },
+                      "MEDIUM": {
+                        "index": 2,
+                        "text": "Medium",
+                        "color": "#f2cc60"
+                      },
+                      "Low": {
+                        "index": 3,
+                        "text": "Low",
+                        "color": "#6eb7ff"
+                      },
+                      "LOW": {
+                        "index": 3,
+                        "text": "Low",
+                        "color": "#6eb7ff"
+                      },
+                      "Unknown": {
+                        "index": 4,
+                        "text": "Unknown",
+                        "color": "#b7a6f7"
+                      },
+                      "UNKNOWN": {
+                        "index": 4,
+                        "text": "Unknown",
+                        "color": "#b7a6f7"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "漏洞编号"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 177
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "软件包"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 462
+              },
+              {
+                "id": "custom.wrapText",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "安装版本"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 126
+              },
+              {
+                "id": "custom.wrapText",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "修复版本"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 145
+              },
+              {
+                "id": "custom.wrapText",
+                "value": true
+              },
+              {
+                "id": "noValue",
+                "value": "暂无修复版本"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "命名空间"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 122
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "镜像仓库"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 271
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "镜像标签"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 132
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "容器"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 154
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "工作负载"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 284
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "评分"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 86
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "漏洞说明"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 540
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "enablePagination": true,
+        "sortBy": [
+          {
+            "displayName": "等级",
+            "desc": false
+          }
+        ],
+        "footer": {
+          "show": false
+        },
+        "frameIndex": 0
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true,
+              "Value #A": true,
+              "__name__": true,
+              "instance": true,
+              "job": true,
+              "name": true,
+              "class": true,
+              "last_modified_date": true,
+              "published_date": true,
+              "package_type": true,
+              "target": true,
+              "image_registry": true,
+              "description": true,
+              "image_digest": true,
+              "resource_kind": true,
+              "pkg_path": true
+            },
+            "indexByName": {
+              "severity": 0,
+              "scope": 1,
+              "vuln_id": 2,
+              "resource": 3,
+              "installed_version": 4,
+              "fixed_version": 5,
+              "namespace": 6,
+              "image_repository": 7,
+              "image_tag": 8,
+              "container_name": 9,
+              "resource_name": 10,
+              "vuln_score": 11,
+              "vuln_title": 12
+            },
+            "renameByName": {
+              "severity": "等级",
+              "vuln_id": "漏洞编号",
+              "resource": "软件包",
+              "installed_version": "安装版本",
+              "fixed_version": "修复版本",
+              "namespace": "命名空间",
+              "image_repository": "镜像仓库",
+              "image_tag": "镜像标签",
+              "container_name": "容器",
+              "resource_name": "工作负载",
+              "vuln_score": "评分",
+              "vuln_title": "漏洞说明",
+              "scope": "关联状态"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "stat",
+      "title": "合规标准",
+      "description": "启用的标准数量。",
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "blog-prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blog-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "count(count by (title) (trivy_cluster_compliance{job=\"trivy-operator\"}))",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "暂无报告",
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#6eb7ff"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "textMode": "value",
+        "wideLayout": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 9,
+      "type": "stat",
+      "title": "通过的检查项",
+      "description": "按各项自动检查的实际结果计数，排除待人工复核的检查项。",
+      "gridPos": {
+        "x": 4,
+        "y": 18,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "blog-prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blog-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "count(trivy_compliance_info{job=\"trivy-operator\",status=\"Pass\"}) or (0 * count(trivy_compliance_info{job=\"trivy-operator\"}))",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "暂无报告",
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#63c9ad"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "textMode": "value",
+        "wideLayout": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 10,
+      "type": "stat",
+      "title": "未通过的检查项",
+      "description": "按各项自动检查的实际结果计数，排除待人工复核的检查项。",
+      "gridPos": {
+        "x": 8,
+        "y": 18,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "blog-prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blog-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "count(trivy_compliance_info{job=\"trivy-operator\",status=\"Fail\"}) or (0 * count(trivy_compliance_info{job=\"trivy-operator\"}))",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "暂无报告",
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#ff9c62"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "textMode": "value",
+        "wideLayout": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 11,
+      "type": "stat",
+      "title": "待人工复核",
+      "description": "当前标准中没有自动判定结果的检查项。请查阅 ClusterComplianceReport 并按标准人工核实。",
+      "gridPos": {
+        "x": 12,
+        "y": 18,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "blog-prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blog-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(trivy_cluster_compliance{job=\"trivy-operator\"}) - count(trivy_compliance_info{job=\"trivy-operator\"})",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "暂无报告",
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#f2cc60"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "textMode": "value",
+        "wideLayout": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 12,
+      "type": "stat",
+      "title": "扫描服务",
+      "description": "Prometheus 最近一次抓取的结果。",
+      "gridPos": {
+        "x": 16,
+        "y": 18,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "blog-prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blog-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "min(up{job=\"trivy-operator\"})",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "暂无报告",
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#63c9ad"
+          },
+          "mappings": [
+            {
+              "type": "value",
+              "options": {
+                "0": {
+                  "text": "离线",
+                  "index": 0,
+                  "color": "red"
+                },
+                "1": {
+                  "text": "在线",
+                  "index": 1,
+                  "color": "green"
+                }
+              }
+            }
+          ]
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "textMode": "value",
+        "wideLayout": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 13,
+      "type": "stat",
+      "title": "采集耗时",
+      "description": "Prometheus 采集 Trivy Operator 指标的时间。",
+      "gridPos": {
+        "x": 20,
+        "y": 18,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "blog-prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blog-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max(scrape_duration_seconds{job=\"trivy-operator\"})",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "暂无报告",
+          "unit": "s",
+          "decimals": 2,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#6eb7ff"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "textMode": "value",
+        "wideLayout": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 14,
+      "type": "table",
+      "title": "集群合规结果",
+      "description": "按标准汇总自动通过、未通过和待复核项，覆盖整个集群。",
+      "gridPos": {
+        "x": 0,
+        "y": 22,
+        "w": 24,
+        "h": 15
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "blog-prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blog-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "count by (title, status) (trivy_compliance_info{job=\"trivy-operator\"}) or label_replace((sum by (title) (trivy_cluster_compliance{job=\"trivy-operator\"}) - count by (title) (trivy_compliance_info{job=\"trivy-operator\"})), \"status\", \"Review\", \"\", \"\")",
+          "refId": "A",
+          "format": "table",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "—",
+          "custom": {
+            "align": "left",
+            "filterable": true,
+            "inspect": true,
+            "cellOptions": {
+              "type": "auto"
+            },
+            "wrapText": false
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "blue"
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "结果"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 134
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Pass": {
+                        "index": 0,
+                        "text": "通过",
+                        "color": "green"
+                      },
+                      "Fail": {
+                        "index": 1,
+                        "text": "未通过",
+                        "color": "red"
+                      },
+                      "Review": {
+                        "index": 2,
+                        "text": "待复核",
+                        "color": "yellow"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "检查项数"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 136
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "enablePagination": true,
+        "sortBy": [
+          {
+            "displayName": "检查标准",
+            "desc": false
+          }
+        ],
+        "footer": {
+          "show": false
+        },
+        "frameIndex": 0
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": false,
+              "Value #A": true,
+              "__name__": true,
+              "instance": true,
+              "job": true,
+              "name": true,
+              "class": true,
+              "last_modified_date": true,
+              "published_date": true,
+              "package_type": true,
+              "target": true,
+              "image_registry": true,
+              "description": true,
+              "image_digest": true,
+              "resource_kind": true,
+              "pkg_path": true
+            },
+            "indexByName": {
+              "title": 0,
+              "status": 1,
+              "Value": 2
+            },
+            "renameByName": {
+              "title": "检查标准",
+              "status": "结果",
+              "Value": "检查项数"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 15,
+      "type": "table",
+      "title": "合规检查项",
+      "description": "仅显示有自动检查结果的项目。未通过项的详情可在对应的 ClusterComplianceReport 中查看。",
+      "gridPos": {
+        "x": 0,
+        "y": 37,
+        "w": 24,
+        "h": 15
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "blog-prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blog-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "trivy_compliance_info{job=\"trivy-operator\"}",
+          "refId": "A",
+          "format": "table",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "—",
+          "custom": {
+            "align": "left",
+            "filterable": true,
+            "inspect": true,
+            "cellOptions": {
+              "type": "auto"
+            },
+            "wrapText": false
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "blue"
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "结果"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 110
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Pass": {
+                        "index": 0,
+                        "text": "通过",
+                        "color": "green"
+                      },
+                      "Fail": {
+                        "index": 1,
+                        "text": "未通过",
+                        "color": "red"
+                      },
+                      "Review": {
+                        "index": 2,
+                        "text": "待复核",
+                        "color": "yellow"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "等级"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 105
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Critical": {
+                        "index": 0,
+                        "text": "Critical",
+                        "color": "#ff6577"
+                      },
+                      "CRITICAL": {
+                        "index": 0,
+                        "text": "Critical",
+                        "color": "#ff6577"
+                      },
+                      "High": {
+                        "index": 1,
+                        "text": "High",
+                        "color": "#ff9c62"
+                      },
+                      "HIGH": {
+                        "index": 1,
+                        "text": "High",
+                        "color": "#ff9c62"
+                      },
+                      "Medium": {
+                        "index": 2,
+                        "text": "Medium",
+                        "color": "#f2cc60"
+                      },
+                      "MEDIUM": {
+                        "index": 2,
+                        "text": "Medium",
+                        "color": "#f2cc60"
+                      },
+                      "Low": {
+                        "index": 3,
+                        "text": "Low",
+                        "color": "#6eb7ff"
+                      },
+                      "LOW": {
+                        "index": 3,
+                        "text": "Low",
+                        "color": "#6eb7ff"
+                      },
+                      "Unknown": {
+                        "index": 4,
+                        "text": "Unknown",
+                        "color": "#b7a6f7"
+                      },
+                      "UNKNOWN": {
+                        "index": 4,
+                        "text": "Unknown",
+                        "color": "#b7a6f7"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "检查项编号"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 145
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "检查内容"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 460
+              },
+              {
+                "id": "custom.wrapText",
+                "value": true
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "检查标准"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 390
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "enablePagination": true,
+        "sortBy": [
+          {
+            "displayName": "结果",
+            "desc": false
+          }
+        ],
+        "footer": {
+          "show": false
+        },
+        "frameIndex": 0
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true,
+              "Value #A": true,
+              "__name__": true,
+              "instance": true,
+              "job": true,
+              "name": true,
+              "class": true,
+              "last_modified_date": true,
+              "published_date": true,
+              "package_type": true,
+              "target": true,
+              "image_registry": true,
+              "description": true,
+              "image_digest": true,
+              "resource_kind": true,
+              "pkg_path": true
+            },
+            "indexByName": {
+              "status": 0,
+              "severity": 1,
+              "compliance_id": 2,
+              "compliance_name": 3,
+              "title": 4
+            },
+            "renameByName": {
+              "status": "结果",
+              "severity": "等级",
+              "compliance_id": "检查项编号",
+              "compliance_name": "检查内容",
+              "title": "检查标准"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 16,
+      "type": "stat",
+      "title": "镜像报告",
+      "description": "所选命名空间和镜像下的容器报告总数，包含初始化容器。",
+      "gridPos": {
+        "x": 0,
+        "y": 52,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "blog-prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blog-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "count((trivy_image_info{job=\"trivy-operator\",namespace=~\"${ns:regex}\",image_repository=~\"${repo:regex}\"} and on(namespace, name) (trivy:report_scope{scope=~\"${scope:regex}\"} or on(namespace, name) trivy_image_info{job=\"trivy-operator\",scope=~\"${scope:regex}\"})))",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "暂无报告",
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#6eb7ff"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "textMode": "value",
+        "wideLayout": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 17,
+      "type": "stat",
+      "title": "疑似凭据",
+      "description": "镜像凭据检查只显示计数，不采集凭据明文。",
+      "gridPos": {
+        "x": 4,
+        "y": 52,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "blog-prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blog-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(trivy_image_exposedsecrets{job=\"trivy-operator\",namespace=~\"${ns:regex}\",image_repository=~\"${repo:regex}\"})",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "暂无报告",
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#ff9c62"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "textMode": "value",
+        "wideLayout": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 18,
+      "type": "stat",
+      "title": "配置审计发现",
+      "description": "按命名空间筛选的资源配置审计发现总次数，包含低危问题。",
+      "gridPos": {
+        "x": 8,
+        "y": 52,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "blog-prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blog-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(trivy_resource_configaudits{job=\"trivy-operator\",namespace=~\"${ns:regex}\"})",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "暂无报告",
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#f2cc60"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "textMode": "value",
+        "wideLayout": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 19,
+      "type": "stat",
+      "title": "角色权限发现",
+      "description": "所选命名空间内 Role 权限检查的发现总次数。",
+      "gridPos": {
+        "x": 12,
+        "y": 52,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "blog-prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blog-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(trivy_role_rbacassessments{job=\"trivy-operator\",namespace=~\"${ns:regex}\"})",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "暂无报告",
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#f2cc60"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "textMode": "value",
+        "wideLayout": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 20,
+      "type": "stat",
+      "title": "集群角色发现",
+      "description": "集群级 ClusterRole 的权限检查结果，不随命名空间切换。",
+      "gridPos": {
+        "x": 16,
+        "y": 52,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "blog-prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blog-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(trivy_clusterrole_clusterrbacassessments{job=\"trivy-operator\"})",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "暂无报告",
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#ff9c62"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "textMode": "value",
+        "wideLayout": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 21,
+      "type": "stat",
+      "title": "控制器错误 · 10m",
+      "description": "Trivy 控制器在过去 10 分钟中处理资源时的错误增量估算值。",
+      "gridPos": {
+        "x": 20,
+        "y": 52,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "blog-prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blog-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(increase(controller_runtime_reconcile_errors_total{job=\"trivy-operator\"}[10m]))",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "暂无报告",
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#b7a6f7"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "textMode": "value",
+        "wideLayout": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 22,
+      "type": "table",
+      "title": "有审计发现的资源",
+      "description": "由 Trivy 的 ConfigAuditReport 汇总。namespace 和资源种类相同的副本可能共用同一报告。",
+      "gridPos": {
+        "x": 0,
+        "y": 56,
+        "w": 24,
+        "h": 14
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "blog-prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blog-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by (namespace,resource_kind,resource_name,severity) (trivy_resource_configaudits{job=\"trivy-operator\",namespace=~\"${ns:regex}\"}) > 0",
+          "refId": "A",
+          "format": "table",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "—",
+          "custom": {
+            "align": "left",
+            "filterable": true,
+            "inspect": true,
+            "cellOptions": {
+              "type": "auto"
+            },
+            "wrapText": false
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "blue"
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "等级"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 100
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Critical": {
+                        "index": 0,
+                        "text": "Critical",
+                        "color": "#ff6577"
+                      },
+                      "CRITICAL": {
+                        "index": 0,
+                        "text": "Critical",
+                        "color": "#ff6577"
+                      },
+                      "High": {
+                        "index": 1,
+                        "text": "High",
+                        "color": "#ff9c62"
+                      },
+                      "HIGH": {
+                        "index": 1,
+                        "text": "High",
+                        "color": "#ff9c62"
+                      },
+                      "Medium": {
+                        "index": 2,
+                        "text": "Medium",
+                        "color": "#f2cc60"
+                      },
+                      "MEDIUM": {
+                        "index": 2,
+                        "text": "Medium",
+                        "color": "#f2cc60"
+                      },
+                      "Low": {
+                        "index": 3,
+                        "text": "Low",
+                        "color": "#6eb7ff"
+                      },
+                      "LOW": {
+                        "index": 3,
+                        "text": "Low",
+                        "color": "#6eb7ff"
+                      },
+                      "Unknown": {
+                        "index": 4,
+                        "text": "Unknown",
+                        "color": "#b7a6f7"
+                      },
+                      "UNKNOWN": {
+                        "index": 4,
+                        "text": "Unknown",
+                        "color": "#b7a6f7"
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "命名空间"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 165
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "资源类型"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 166
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "发现次数"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 135
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "enablePagination": true,
+        "sortBy": [
+          {
+            "displayName": "等级",
+            "desc": false
+          }
+        ],
+        "footer": {
+          "show": false
+        },
+        "frameIndex": 0
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": false,
+              "Value #A": true,
+              "__name__": true,
+              "instance": true,
+              "job": true,
+              "name": true,
+              "class": true,
+              "last_modified_date": true,
+              "published_date": true,
+              "package_type": true,
+              "target": true,
+              "image_registry": true,
+              "description": true,
+              "image_digest": true,
+              "resource_kind": false,
+              "pkg_path": true
+            },
+            "indexByName": {
+              "severity": 0,
+              "namespace": 1,
+              "resource_kind": 2,
+              "resource_name": 3,
+              "Value": 4
+            },
+            "renameByName": {
+              "severity": "等级",
+              "namespace": "命名空间",
+              "resource_kind": "资源类型",
+              "resource_name": "资源名称",
+              "Value": "发现次数"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "links": [
+    {
+      "title": "运行监控",
+      "type": "link",
+      "icon": "dashboard",
+      "url": "/d/blog-rs-overview",
+      "targetBlank": false,
+      "keepTime": true
+    }
+  ]
+}

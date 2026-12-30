@@ -1,0 +1,29 @@
+{{- $security := .Files.Get "files/dashboards/security.json" | mustFromJson -}}
+{{- if .Values.podInventory.enabled }}
+  {{- $link := dict "title" "容器与扫描覆盖" "type" "link" "icon" "dashboard" "url" "/d/blog-pods" "keepTime" true }}
+  {{- $_ := set $security "links" (append $security.links $link) }}
+{{- else }}
+  {{- $filters := list }}
+  {{- range $filter := $security.templating.list }}
+    {{- if ne $filter.name "scope" }}{{- $filters = append $filters $filter }}{{- end }}
+  {{- end }}
+  {{- $_ := set $security.templating "list" $filters }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  namespace: {{ .Release.Namespace | quote }}
+  name: {{ .Release.Name }}-dashboards
+  labels:
+    grafana_dashboard: "1"
+data:
+  blog.json: |
+    {{- .Files.Get "files/dashboards/blog.json" | nindent 4 }}
+  security.json: |
+    {{- if .Values.podInventory.enabled }}
+    {{- $security | mustToJson | nindent 4 }}
+  pods.json: |
+    {{- .Files.Get "files/optional/pods.json" | nindent 4 }}
+    {{- else }}
+    {{- $security | mustToJson | replace "${scope:regex}" ".*" | nindent 4 }}
+    {{- end }}

@@ -1,0 +1,28 @@
+检查配置、EOL 规则和安全告警
+  helm test {{ .Release.Name }} -n {{ .Release.Namespace }} --logs
+
+查看扫描进度和集群合规结果
+  kubectl -n {{ .Release.Namespace }} get pods
+  kubectl get vulnerabilityreports -A
+  kubectl get clustercompliancereports
+
+在本机访问 Grafana
+  kubectl -n {{ .Release.Namespace }} port-forward --address 127.0.0.1 svc/{{ .Release.Name }}-grafana 3000:3000
+  http://127.0.0.1:3000/d/blog-security
+  http://127.0.0.1:3000/d/blog-security?var-level=Low
+{{- if .Values.podInventory.enabled }}
+  http://127.0.0.1:3000/d/blog-security?var-scope=Running&var-level=Low
+  http://127.0.0.1:3000/d/blog-pods
+{{- end }}
+{{- if .Values.blog.enabled }}
+  http://127.0.0.1:3000/d/blog-rs-overview
+{{- end }}
+
+首次登录使用 admin 和 {{ .Values.existingSecret }} 中的 grafana-admin-password。
+Prometheus 仅限集群内部。合规报告在下一个计划周期生成。
+{{- if .Values.grafana.nodePort }}
+已显式启用 Grafana NodePort {{ .Values.grafana.nodePort }}，请核对节点监听地址和防火墙。
+{{- end }}
+{{- if not .Values.alertmanager.webhookSecret }}
+Alertmanager 只在集群内部接收告警，尚未启用外部通知。
+{{- end }}

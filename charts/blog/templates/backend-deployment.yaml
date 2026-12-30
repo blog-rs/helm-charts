@@ -68,22 +68,42 @@ spec:
           ports:
             - name: backend
               containerPort: 8080
+            {{- if .Values.monitoring.enabled }}
+            - name: metrics
+              containerPort: 9464
+            {{- end }}
           env:
             - name: BLOG_ENV
               value: {{ .Values.environment | quote }}
-            - name: BLOG_PUBLIC_BASE_URL
-              value: {{ .Values.publicUrl | quote }}
+            {{- include "blog.publicAccess" . | nindent 12 }}
             - name: BLOG_TRUSTED_PROXIES
               value: {{ .Values.trustedProxies | quote }}
             - name: BOOTSTRAP_LOG_TOKEN
               value: "false"
             - name: BLOG_JWT_SECRET_FILE
               value: /etc/blog/jwt-secret
-            - name: BLOG_METRICS_TOKEN
+            {{- /* Older images require the token in production even without a dedicated listener. */}}
+            {{- $env := dict "root" . "key" "BLOG_METRICS_BIND" "port" 9464 }}
+            {{- include "blog.metricsEnv" $env | trim | nindent 12 }}
+            {{- if .Values.monitoring.enabled }}
+            - name: BLOG_MONITORING_SITE
+              value: {{ include "blog.monitoringSite" . | quote }}
+            - name: BLOG_EOL_ALERT_DAYS_BEFORE
+              value: {{ .Values.monitoring.eolAlertDaysBefore | quote }}
+            - name: BLOG_EOL_RECHECK_INTERVAL_HOURS
+              value: {{ .Values.monitoring.eolRecheckHours | quote }}
+            {{- with .Values.monitoring.pushgatewayURL }}
+            - name: BLOG_EOL_PUSHGATEWAY_URL
+              value: {{ . | quote }}
+            {{- end }}
+            {{- with .Values.monitoring.pushgatewayTokenSecret }}
+            - name: BLOG_EOL_PUSHGATEWAY_TOKEN
               valueFrom:
                 secretKeyRef:
-                  name: {{ $secret }}
-                  key: metrics-token
+                  name: {{ . | quote }}
+                  key: token
+            {{- end }}
+            {{- end }}
             {{- if .Values.postgres.enabled }}
             - name: POSTGRES_PASSWORD
               valueFrom:

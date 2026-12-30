@@ -1,0 +1,96 @@
+groups:
+  - name: blog-pod-inventory
+    rules:
+      - record: blog:pod_inventory:ready
+        expr: |
+          (max(up{job="blog-pods"}) == 1)
+          and on() (count(kube_pod_owner{job="blog-pods",owner_is_controller="true"}) > 0)
+          and on() (count(kube_pod_status_phase{job="blog-pods",phase="Running"} == 1) > 0)
+          and on() (count(kube_pod_container_info{job="blog-pods"}) > 0)
+      - record: blog:pod_owner:info
+        expr: |
+          max by (namespace, pod, uid, resource_kind, resource_name) (
+            label_replace(label_replace(
+              kube_pod_owner{job="blog-pods",owner_is_controller="true"},
+              "resource_kind", "$1", "owner_kind", "(.+)"),
+              "resource_name", "$1", "owner_name", "(.+)")
+          )
+      - record: blog:workload:present
+        expr: |
+          max by (namespace, resource_kind, resource_name) (
+            blog:pod_owner:info
+            unless on(namespace, pod, uid)
+              (kube_pod_status_phase{job="blog-pods",phase=~"Succeeded|Failed"} == 1)
+          )
+      # Keep init containers, including those that finished before the main container started.
+      - record: blog:container:running
+        expr: |
+          max by (namespace, resource_kind, resource_name, container_name, image_digest) (
+            label_replace(label_replace((
+              (kube_pod_container_info{job="blog-pods"} or kube_pod_init_container_info{job="blog-pods"})
+              and on(namespace, pod, uid) (kube_pod_status_phase{job="blog-pods",phase="Running"} == 1)
+            ), "container_name", "$1", "container", "(.+)"),
+            "image_digest", "$1", "image_id", ".*(sha256:[a-f0-9]{64})")
+            * on(namespace, pod, uid) group_left(resource_kind, resource_name)
+              blog:pod_owner:info
+          )
+      # Inactive requires a working inventory in the same namespace and an absent controller.
+      # An unrecognized owner, missing digest or mismatch stays Unknown and remains alertable.
+      - record: trivy:report_scope
+        expr: |
+          max by (namespace, name, scope) (
+            label_replace((
+              trivy_image_info{job="trivy-operator",image_digest=~"sha256:[a-f0-9]{64}"}
+              and on(namespace, resource_kind, resource_name, container_name, image_digest)
+                blog:container:running
+              and on() blog:pod_inventory:ready
+            ), "scope", "Running", "", "")
+            or on(namespace, name)
+            label_replace((
+              trivy_image_info{job="trivy-operator",resource_kind=~"ReplicaSet|StatefulSet|DaemonSet|Job|ReplicationController"}
+              unless on(namespace, resource_kind, resource_name) blog:workload:present
+            ) and on(namespace) blog:pod_owner:info and on() blog:pod_inventory:ready,
+              "scope", "Inactive", "", "")
+            or on(namespace, name)
+            label_replace(trivy_image_info{job="trivy-operator"}, "scope", "Unknown", "", "")
+          )
+      - record: blog:container_without_report:running
+        expr: |
+          (
+            blog:container:running{resource_kind=~"ReplicaSet|DaemonSet|StatefulSet|ReplicationController"}
+            unless on(namespace, resource_kind, resource_name, container_name, image_digest)
+              trivy_image_info{job="trivy-operator",image_digest=~"sha256:[a-f0-9]{64}"}
+          ) and on() blog:pod_inventory:ready
+      - record: blog:pod:not_ready
+        expr: |
+          max by (namespace, pod) (
+            (kube_pod_status_phase{job="blog-pods",phase=~"Running|Pending|Unknown"} == 1)
+            unless on(namespace, pod, uid) (kube_pod_status_ready{job="blog-pods",condition="true"} == 1)
+          )
+      - alert: PodInventoryUnavailable
+        expr: absent(blog:pod_inventory:ready)
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: Pod 清单采集异常，漏洞关联状态待确认
+      - alert: PodNotReady
+        expr: blog:pod:not_ready == 1
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: '{{ $labels.namespace }}/{{ $labels.pod }} 连续 10 分钟未就绪'
+      - alert: PodRepeatedRestarts
+        expr: |
+          sum by (namespace, pod, container) (
+            increase(kube_pod_container_status_restarts_total{job="blog-pods"}[15m])
+          ) >= 3
+        for: 2m
+        labels: {severity: warning}
+        annotations:
+          summary: '{{ $labels.namespace }}/{{ $labels.pod }} 的 {{ $labels.container }} 反复重启'
+      - alert: TrivyRunningContainerMissing
+        expr: blog:container_without_report:running == 1
+        for: 45m
+        labels: {severity: warning}
+        annotations:
+          summary: '{{ $labels.namespace }}/{{ $labels.resource_name }} 的 {{ $labels.container_name }} 缺少匹配摘要的报告'

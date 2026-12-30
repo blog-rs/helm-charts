@@ -1,0 +1,73 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  namespace: {{ .Release.Namespace | quote }}
+  name: {{ .Release.Name }}-tests
+data:
+  # promtool checks file existence even when no HTTP requests are made.
+  placeholder: fixture-only
+  target: https://notify.invalid/test
+  blog.test.yml: |
+    {{- .Files.Get "files/tests/blog.test.yml" | replace "../blog.rules.yml" "/etc/blog-config/blog.rules.yml" | nindent 4 }}
+  {{- if .Values.podInventory.enabled }}
+  inventory.test.yml: |
+    {{- .Files.Get "files/tests/inventory.test.yml" | nindent 4 }}
+  {{- end }}
+  security.test.yml: |
+    {{- .Files.Get "files/tests/security.test.yml" | nindent 4 }}
+---
+apiVersion: v1
+kind: Pod
+metadata:
+  name: {{ .Release.Name }}-verify
+  namespace: {{ .Release.Namespace | quote }}
+  annotations:
+    helm.sh/hook: test
+    helm.sh/hook-delete-policy: before-hook-creation,hook-succeeded
+spec:
+  restartPolicy: Never
+  activeDeadlineSeconds: 180
+  automountServiceAccountToken: false
+  enableServiceLinks: false
+  securityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    seccompProfile: {type: RuntimeDefault}
+  volumes:
+    - name: config
+      configMap: {name: {{ .Release.Name }}-monitoring}
+    - name: cases
+      configMap: {name: {{ .Release.Name }}-tests}
+    - name: fixtures
+      configMap:
+        name: {{ .Release.Name }}-tests
+        items:
+          - {key: placeholder, path: metrics-token}
+          - {key: placeholder, path: prometheus-password}
+          - {key: placeholder, path: alertmanager-password}
+          - {key: target, path: url}
+    - name: tmp
+      emptyDir: {sizeLimit: 128Mi}
+  initContainers:
+    - name: prometheus-config
+      image: {{ .Values.prometheus.image | quote }}
+      command: [/bin/promtool, check, config, /etc/blog-config/prometheus.yml]
+      {{- include "ops.testOptions" . | nindent 6 }}
+    - name: alertmanager-config
+      image: {{ .Values.alertmanager.image | quote }}
+      command: [/bin/amtool, check-config, /etc/blog-config/alertmanager.yml]
+      {{- include "ops.testOptions" . | nindent 6 }}
+  containers:
+    - name: rules
+      image: {{ .Values.prometheus.image | quote }}
+      command:
+        - /bin/promtool
+        - test
+        - rules
+        - /cases/blog.test.yml
+        - /cases/security.test.yml
+        {{- if .Values.podInventory.enabled }}
+        - /cases/inventory.test.yml
+        {{- end }}
+      {{- include "ops.testOptions" . | nindent 6 }}

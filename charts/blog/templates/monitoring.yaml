@@ -1,0 +1,74 @@
+{{- $m := .Values.monitoring }}
+{{- if and (not $m.enabled) (or $m.podMonitor $m.pushgatewayURL $m.rules $m.grafanaDashboard) }}
+{{- fail "monitoring.enabled is required for monitoring resources" }}
+{{- end }}
+{{- if and $m.pushgatewayTokenSecret (not (hasPrefix "https://" $m.pushgatewayURL)) }}
+{{- fail "monitoring.pushgatewayTokenSecret requires an HTTPS pushgatewayURL" }}
+{{- end }}
+{{- if and $m.enabled $m.podMonitor }}
+{{- range $component, $job := dict "backend" "blog-backend" "frontend" "blog-gateway" }}
+{{- $ctx := dict "root" $ "component" $component }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PodMonitor
+metadata:
+  name: {{ $.Release.Name }}-{{ $component }}
+  labels:
+    {{- include "blog.labels" $ctx | nindent 4 }}
+    {{- with $m.prometheusLabels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  selector:
+    matchLabels:
+      {{- include "blog.selector" $ctx | nindent 6 }}
+  podMetricsEndpoints:
+    - port: metrics
+      path: /metrics
+      interval: 15s
+      scrapeTimeout: 5s
+      followRedirects: false
+      authorization:
+        type: Bearer
+        credentials:
+          name: {{ include "blog.secret" $ }}
+          key: metrics-token
+      relabelings:
+        - targetLabel: job
+          replacement: {{ $job }}
+        - targetLabel: blog_site
+          replacement: {{ include "blog.monitoringSite" $ | quote }}
+{{- end }}
+{{- end }}
+{{- if $m.rules }}
+{{- $rules := fromYaml $m.rules }}
+{{- if not $rules.groups }}
+{{- fail "monitoring.rules must contain Prometheus rule groups" }}
+{{- end }}
+---
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: {{ .Release.Name }}-blog
+  labels:
+    {{- include "blog.labels" (dict "root" . "component" "monitoring") | nindent 4 }}
+    {{- with $m.prometheusLabels }}
+    {{- toYaml . | nindent 4 }}
+    {{- end }}
+spec:
+  {{- toYaml $rules | nindent 2 }}
+{{- end }}
+{{- if $m.grafanaDashboard }}
+{{- $dashboard := mustFromJson $m.grafanaDashboard }}
+---
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ .Release.Name }}-grafana
+  labels:
+    {{- include "blog.labels" (dict "root" . "component" "monitoring") | nindent 4 }}
+    grafana_dashboard: "1"
+data:
+  blog.json: |
+    {{- mustToPrettyJson $dashboard | nindent 4 }}
+{{- end }}

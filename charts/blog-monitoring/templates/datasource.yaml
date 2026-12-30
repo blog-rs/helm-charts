@@ -1,0 +1,9 @@
+apiVersion: v1
+kind: Secret
+metadata:
+  namespace: {{ $.Release.Namespace | quote }}
+  name: {{ .Release.Name }}-datasource
+type: Opaque
+data:
+  # Only a provisioning template. The password comes from existingSecret at runtime.
+  datasources.yaml: {{ include "ops.grafana" . | b64enc | quote }}

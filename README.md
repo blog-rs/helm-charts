@@ -5,6 +5,8 @@
 
 [blog Chart](charts/blog) 部署 Pingora 前端网关、Axum 后端、PostgreSQL 和 Valkey。默认仅前端网关接收外部请求。安装前请阅读[部署说明](charts/blog/README.md)并核对 [values.yaml](charts/blog/values.yaml) 中的镜像、存储与入口配置。
 
+[blog-monitoring Chart](charts/blog-monitoring/README.md) 独立部署 Prometheus、Alertmanager、Pushgateway、Grafana 和 Trivy Operator。可选 Pod 清单提供第三套容器与扫描覆盖看板。默认全内网，按集群安装一次，支持 ARM64、逐条漏洞清单、四套合规基准和 `helm test` 规则回归。CI 将包含锁定依赖的归档作为单独的 `monitoring-chart-package` 交付。
+
 ## 离线检查
 
 从本仓库根目录执行。以下检查只需要 Helm 和 Bash，无需连接集群。

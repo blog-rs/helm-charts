@@ -24,9 +24,18 @@ spec:
           ports:
             - name: frontend
               containerPort: 8080
+            {{- if .Values.monitoring.enabled }}
+            - name: metrics
+              containerPort: 9465
+            {{- end }}
           env:
             - name: BLOG_GATEWAY_UPSTREAM
               value: "{{ .Release.Name }}-backend:8080"
+            {{- include "blog.publicAccess" . | nindent 12 }}
+            {{- if .Values.monitoring.enabled }}
+            {{- $env := dict "root" . "key" "BLOG_GATEWAY_METRICS_BIND" "port" 9465 }}
+            {{- include "blog.metricsEnv" $env | trim | nindent 12 }}
+            {{- end }}
             - name: BLOG_GATEWAY_PUBLIC_SCHEME
               value: {{ (urlParse .Values.publicUrl).scheme | quote }}
           readinessProbe:

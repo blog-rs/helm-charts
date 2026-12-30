@@ -1,0 +1,1102 @@
+{
+  "uid": "blog-pods",
+  "title": "Blog · 容器与扫描覆盖",
+  "description": "运行中的工作负载与 Trivy 逐容器核对，按摘要和控制器区分历史报告。",
+  "tags": [
+    "blog-rs",
+    "Kubernetes",
+    "Trivy"
+  ],
+  "schemaVersion": 41,
+  "version": 1,
+  "editable": false,
+  "graphTooltip": 1,
+  "timezone": "browser",
+  "time": {
+    "from": "now-6h",
+    "to": "now"
+  },
+  "refresh": "30s",
+  "templating": {
+    "list": [
+      {
+        "name": "ns",
+        "label": "命名空间",
+        "current": {
+          "selected": true,
+          "text": "All",
+          "value": "$__all"
+        },
+        "type": "query",
+        "multi": false,
+        "includeAll": true,
+        "allValue": ".*",
+        "hide": 0,
+        "skipUrlSync": false,
+        "datasource": {
+          "type": "prometheus",
+          "uid": "blog-prometheus"
+        },
+        "sort": 1,
+        "refresh": 1,
+        "query": {
+          "query": "label_values(kube_pod_status_phase{job=\"blog-pods\"}, namespace)",
+          "refId": "nsQuery"
+        },
+        "definition": "label_values(kube_pod_status_phase{job=\"blog-pods\"}, namespace)"
+      }
+    ]
+  },
+  "panels": [
+    {
+      "id": 1,
+      "type": "stat",
+      "title": "运行中 Pod",
+      "description": "包含正在执行任务的 Pod。",
+      "gridPos": {
+        "x": 0,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "blog-prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blog-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "count(kube_pod_status_phase{job=\"blog-pods\",namespace=~\"${ns:regex}\",phase=\"Running\"} == 1) and on() blog:pod_inventory:ready",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "暂无数据",
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#63c9ad"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "textMode": "value",
+        "wideLayout": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 2,
+      "type": "stat",
+      "title": "未就绪 Pod",
+      "description": "等待调度或正在运行但未就绪的 Pod，排除终态任务。",
+      "gridPos": {
+        "x": 4,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "blog-prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blog-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "(count(blog:pod:not_ready{namespace=~\"${ns:regex}\"}) or 0 * count(blog:container:running{namespace=~\"${ns:regex}\",resource_kind=~\"ReplicaSet|StatefulSet|DaemonSet|ReplicationController\"})) and on() blog:pod_inventory:ready",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "暂无数据",
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#ff9c62"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "textMode": "value",
+        "wideLayout": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 3,
+      "type": "stat",
+      "title": "重启 · 15m",
+      "description": "主容器 15 分钟重启次数估算值。",
+      "gridPos": {
+        "x": 8,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "blog-prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blog-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum(increase(kube_pod_container_status_restarts_total{job=\"blog-pods\",namespace=~\"${ns:regex}\"}[15m])) and on() blog:pod_inventory:ready",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "暂无数据",
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#f2cc60"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "textMode": "value",
+        "wideLayout": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 4,
+      "type": "stat",
+      "title": "待扫描容器",
+      "description": "没有匹配摘要报告的长驻工作负载和初始化容器。",
+      "gridPos": {
+        "x": 12,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "blog-prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blog-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "(count(blog:container_without_report:running{namespace=~\"${ns:regex}\"}) or 0 * count(blog:container:running{namespace=~\"${ns:regex}\",resource_kind=~\"ReplicaSet|StatefulSet|DaemonSet|ReplicationController\"})) and on() blog:pod_inventory:ready and on() (max(up{job=\"trivy-operator\"}) == 1)",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "暂无数据",
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#ff9c62"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "textMode": "value",
+        "wideLayout": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 5,
+      "type": "stat",
+      "title": "扫描覆盖率",
+      "description": "按工作负载、容器名和镜像摘要去重。排除短时 Job 和无控制器 Pod。",
+      "gridPos": {
+        "x": 16,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "blog-prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blog-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "(1 - ((count(blog:container_without_report:running{namespace=~\"${ns:regex}\"}) or 0 * count(blog:container:running{namespace=~\"${ns:regex}\",resource_kind=~\"ReplicaSet|StatefulSet|DaemonSet|ReplicationController\"})) / count(blog:container:running{namespace=~\"${ns:regex}\",resource_kind=~\"ReplicaSet|StatefulSet|DaemonSet|ReplicationController\"}))) and on() blog:pod_inventory:ready and on() (max(up{job=\"trivy-operator\"}) == 1)",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "暂无数据",
+          "unit": "percentunit",
+          "decimals": 1,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#63c9ad"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "textMode": "value",
+        "wideLayout": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 6,
+      "type": "stat",
+      "title": "待确认报告",
+      "description": "相同工作负载但摘要不符、未知控制器或清单暂不可用。",
+      "gridPos": {
+        "x": 20,
+        "y": 0,
+        "w": 4,
+        "h": 4
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "blog-prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blog-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "(count(trivy:report_scope{namespace=~\"${ns:regex}\",scope=\"Unknown\"}) or (0 * count(trivy:report_scope{namespace=~\"${ns:regex}\"}))) and on() (max(up{job=\"trivy-operator\"}) == 1)",
+          "refId": "A",
+          "format": "time_series",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "暂无数据",
+          "unit": "short",
+          "decimals": 0,
+          "color": {
+            "mode": "fixed",
+            "fixedColor": "#b7a6f7"
+          }
+        },
+        "overrides": []
+      },
+      "options": {
+        "colorMode": "value",
+        "graphMode": "none",
+        "justifyMode": "center",
+        "orientation": "auto",
+        "textMode": "value",
+        "wideLayout": true,
+        "reduceOptions": {
+          "calcs": [
+            "lastNotNull"
+          ],
+          "fields": "",
+          "values": false
+        }
+      }
+    },
+    {
+      "id": 7,
+      "type": "table",
+      "title": "镜像报告与工作负载",
+      "description": "运行中需命名空间、控制器种类与名称、容器名、镜像摘要全部匹配。可使用列筛选。",
+      "gridPos": {
+        "x": 0,
+        "y": 4,
+        "w": 24,
+        "h": 14
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "blog-prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blog-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "(trivy_image_info{job=\"trivy-operator\",namespace=~\"${ns:regex}\"} * on(namespace, name) group_left(scope) trivy:report_scope) or on(namespace, name) trivy_image_info{job=\"trivy-operator\",namespace=~\"${ns:regex}\"}",
+          "refId": "A",
+          "format": "table",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "—",
+          "custom": {
+            "align": "left",
+            "filterable": true,
+            "inspect": true,
+            "cellOptions": {
+              "type": "auto"
+            },
+            "wrapText": false
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "blue"
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "关联状态"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 116
+              },
+              {
+                "id": "mappings",
+                "value": [
+                  {
+                    "type": "value",
+                    "options": {
+                      "Running": {
+                        "text": "运行中",
+                        "color": "green",
+                        "index": 0
+                      },
+                      "Inactive": {
+                        "text": "非运行中",
+                        "color": "blue",
+                        "index": 1
+                      },
+                      "Unknown": {
+                        "text": "待确认",
+                        "color": "yellow",
+                        "index": 2
+                      }
+                    }
+                  }
+                ]
+              },
+              {
+                "id": "custom.cellOptions",
+                "value": {
+                  "type": "color-text"
+                }
+              },
+              {
+                "id": "noValue",
+                "value": "待确认"
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "命名空间"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 155
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "工作负载"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 322
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "容器"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 190
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "镜像仓库"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 310
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "标签"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 137
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "镜像摘要"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 678
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "enablePagination": true,
+        "sortBy": [
+          {
+            "displayName": "关联状态",
+            "desc": false
+          }
+        ],
+        "footer": {
+          "show": false
+        },
+        "frameIndex": 0
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true,
+              "Value #A": true,
+              "__name__": true,
+              "instance": true,
+              "job": true,
+              "name": true,
+              "class": true,
+              "last_modified_date": true,
+              "published_date": true,
+              "package_type": true,
+              "target": true,
+              "image_registry": true,
+              "description": true,
+              "image_digest": false,
+              "resource_kind": true,
+              "pkg_path": true
+            },
+            "indexByName": {
+              "namespace": 0,
+              "scope": 1,
+              "resource_name": 2,
+              "container_name": 3,
+              "image_repository": 4,
+              "image_tag": 5,
+              "image_digest": 6
+            },
+            "renameByName": {
+              "namespace": "命名空间",
+              "scope": "关联状态",
+              "resource_name": "工作负载",
+              "container_name": "容器",
+              "image_repository": "镜像仓库",
+              "image_tag": "标签",
+              "image_digest": "镜像摘要"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 8,
+      "type": "table",
+      "title": "待扫描或摘要不符",
+      "description": "若为空，请结合顶部扫描覆盖率判断是否已有采集数据。",
+      "gridPos": {
+        "x": 0,
+        "y": 18,
+        "w": 24,
+        "h": 8
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "blog-prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blog-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "blog:container_without_report:running{namespace=~\"${ns:regex}\"} and on() blog:pod_inventory:ready and on() (max(up{job=\"trivy-operator\"}) == 1)",
+          "refId": "A",
+          "format": "table",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "—",
+          "custom": {
+            "align": "left",
+            "filterable": true,
+            "inspect": true,
+            "cellOptions": {
+              "type": "auto"
+            },
+            "wrapText": false
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "blue"
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "命名空间"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 145
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "工作负载"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 310
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "容器"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 220
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "运行中的摘要"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 660
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "enablePagination": true,
+        "sortBy": [
+          {
+            "displayName": "命名空间",
+            "desc": false
+          }
+        ],
+        "footer": {
+          "show": false
+        },
+        "frameIndex": 0
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true,
+              "Value #A": true,
+              "__name__": true,
+              "instance": true,
+              "job": true,
+              "name": true,
+              "class": true,
+              "last_modified_date": true,
+              "published_date": true,
+              "package_type": true,
+              "target": true,
+              "image_registry": true,
+              "description": true,
+              "image_digest": false,
+              "resource_kind": true,
+              "pkg_path": true
+            },
+            "indexByName": {
+              "namespace": 0,
+              "resource_name": 1,
+              "container_name": 2,
+              "image_digest": 3
+            },
+            "renameByName": {
+              "namespace": "命名空间",
+              "resource_name": "工作负载",
+              "container_name": "容器",
+              "image_digest": "运行中的摘要"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 9,
+      "type": "table",
+      "title": "近期重启",
+      "description": "最近 15 分钟内出现过重启的主容器。",
+      "gridPos": {
+        "x": 0,
+        "y": 26,
+        "w": 12,
+        "h": 10
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "blog-prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blog-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "sum by(namespace, pod, container) (increase(kube_pod_container_status_restarts_total{job=\"blog-pods\",namespace=~\"${ns:regex}\"}[15m])) > 0 and on() blog:pod_inventory:ready",
+          "refId": "A",
+          "format": "table",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "—",
+          "custom": {
+            "align": "left",
+            "filterable": true,
+            "inspect": true,
+            "cellOptions": {
+              "type": "auto"
+            },
+            "wrapText": false
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "blue"
+              }
+            ]
+          },
+          "decimals": 0
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "命名空间"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 130
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "容器"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 140
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "次数"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 90
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "enablePagination": true,
+        "sortBy": [
+          {
+            "displayName": "次数",
+            "desc": false
+          }
+        ],
+        "footer": {
+          "show": false
+        },
+        "frameIndex": 0
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": false,
+              "Value #A": true,
+              "__name__": true,
+              "instance": true,
+              "job": true,
+              "name": true,
+              "class": true,
+              "last_modified_date": true,
+              "published_date": true,
+              "package_type": true,
+              "target": true,
+              "image_registry": true,
+              "description": true,
+              "image_digest": true,
+              "resource_kind": true,
+              "pkg_path": true
+            },
+            "indexByName": {
+              "namespace": 0,
+              "pod": 1,
+              "container": 2,
+              "Value": 3
+            },
+            "renameByName": {
+              "namespace": "命名空间",
+              "pod": "Pod",
+              "container": "容器",
+              "Value": "次数"
+            }
+          }
+        }
+      ]
+    },
+    {
+      "id": 10,
+      "type": "table",
+      "title": "容器等待原因",
+      "description": "包含初始化容器，空表表示当前无等待原因或采集不可用。",
+      "gridPos": {
+        "x": 12,
+        "y": 26,
+        "w": 12,
+        "h": 10
+      },
+      "datasource": {
+        "type": "prometheus",
+        "uid": "blog-prometheus"
+      },
+      "targets": [
+        {
+          "datasource": {
+            "type": "prometheus",
+            "uid": "blog-prometheus"
+          },
+          "editorMode": "code",
+          "expr": "max by (namespace,pod,container,reason) (kube_pod_container_status_waiting_reason{job=\"blog-pods\",namespace=~\"${ns:regex}\"} or kube_pod_init_container_status_waiting_reason{job=\"blog-pods\",namespace=~\"${ns:regex}\"}) > 0",
+          "refId": "A",
+          "format": "table",
+          "instant": true,
+          "range": false
+        }
+      ],
+      "fieldConfig": {
+        "defaults": {
+          "noValue": "—",
+          "custom": {
+            "align": "left",
+            "filterable": true,
+            "inspect": true,
+            "cellOptions": {
+              "type": "auto"
+            },
+            "wrapText": false
+          },
+          "color": {
+            "mode": "thresholds"
+          },
+          "thresholds": {
+            "mode": "absolute",
+            "steps": [
+              {
+                "value": null,
+                "color": "blue"
+              }
+            ]
+          }
+        },
+        "overrides": [
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "命名空间"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 125
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "容器"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 122
+              }
+            ]
+          },
+          {
+            "matcher": {
+              "id": "byName",
+              "options": "原因"
+            },
+            "properties": [
+              {
+                "id": "custom.width",
+                "value": 175
+              }
+            ]
+          }
+        ]
+      },
+      "options": {
+        "showHeader": true,
+        "cellHeight": "sm",
+        "enablePagination": true,
+        "sortBy": [
+          {
+            "displayName": "命名空间",
+            "desc": false
+          }
+        ],
+        "footer": {
+          "show": false
+        },
+        "frameIndex": 0
+      },
+      "transformations": [
+        {
+          "id": "organize",
+          "options": {
+            "excludeByName": {
+              "Time": true,
+              "Value": true,
+              "Value #A": true,
+              "__name__": true,
+              "instance": true,
+              "job": true,
+              "name": true,
+              "class": true,
+              "last_modified_date": true,
+              "published_date": true,
+              "package_type": true,
+              "target": true,
+              "image_registry": true,
+              "description": true,
+              "image_digest": true,
+              "resource_kind": true,
+              "pkg_path": true
+            },
+            "indexByName": {
+              "namespace": 0,
+              "pod": 1,
+              "container": 2,
+              "reason": 3
+            },
+            "renameByName": {
+              "namespace": "命名空间",
+              "pod": "Pod",
+              "container": "容器",
+              "reason": "原因"
+            }
+          }
+        }
+      ]
+    }
+  ],
+  "links": [
+    {
+      "title": "漏洞与合规",
+      "type": "link",
+      "icon": "dashboard",
+      "url": "/d/blog-security",
+      "targetBlank": false,
+      "keepTime": true
+    },
+    {
+      "title": "运行监控",
+      "type": "link",
+      "icon": "dashboard",
+      "url": "/d/blog-rs-overview",
+      "targetBlank": false,
+      "keepTime": true
+    }
+  ]
+}

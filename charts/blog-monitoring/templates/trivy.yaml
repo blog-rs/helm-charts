@@ -1,0 +1,26 @@
+{{- if or (gt (len .Release.Name) 50) (not (regexMatch "^[a-z]" .Release.Name)) }}
+{{- fail "use a monitoring release name starting with a letter (maximum 50 characters)" }}
+{{- end }}
+{{- $trivy := index .Values "trivy-operator" -}}
+{{- if or (not $trivy.operator.vulnerabilityScannerEnabled) (not $trivy.operator.metricsVulnIdEnabled) (not $trivy.operator.clusterComplianceEnabled) }}
+{{- fail "vulnerability reports, vulnerability IDs and cluster compliance must be enabled" }}
+{{- end }}
+{{- range $level := list "UNKNOWN" "LOW" "MEDIUM" "HIGH" "CRITICAL" }}
+{{- if not (has $level (splitList "," $trivy.trivy.severity)) }}
+{{- fail (printf "trivy.severity must include %s" $level) }}
+{{- end }}
+{{- end }}
+{{- if $trivy.trivy.ignoreUnfixed }}
+{{- fail "trivy.ignoreUnfixed would hide unfixed vulnerabilities" }}
+{{- end }}
+{{- if or (not (index $trivy.trivy.configFile.scan "disable-telemetry")) (not (index $trivy.trivy.configFile.scan "skip-version-check")) }}
+{{- fail "Trivy scan telemetry and version checks must remain disabled" }}
+{{- end }}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  namespace: {{ $.Release.Namespace | quote }}
+  name: trivy-private-settings
+data:
+  TRIVY_DISABLE_TELEMETRY: "true"
+  TRIVY_SKIP_VERSION_CHECK: "true"
