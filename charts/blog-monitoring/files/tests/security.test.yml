@@ -1,0 +1,101 @@
+rule_files: [/etc/blog-config/security.rules.yml]
+evaluation_interval: 1m
+tests:
+  - name: Low and Unknown stay queryable without paging as Critical
+    interval: 1m
+    input_series:
+      - series: 'trivy_vulnerability_id{job="trivy-operator",severity="Low",vuln_id="test-low"}'
+        values: '1+0x31'
+      - series: 'trivy_vulnerability_id{job="trivy-operator",severity="Unknown",vuln_id="test-unknown"}'
+        values: '1+0x31'
+    promql_expr_test:
+      - expr: 'count(trivy_vulnerability_id{job="trivy-operator",severity="Low"})'
+        eval_time: 20m
+        exp_samples:
+          - {labels: '{}', value: 1}
+    alert_rule_test:
+      - eval_time: 20m
+        alertname: TrivyCriticalVulnerabilities
+        exp_alerts: []
+  - name: New critical and failed compliance results respect their hold times
+    interval: 1m
+    input_series:
+      - series: >-
+          trivy_vulnerability_id{job="trivy-operator",severity="Critical",namespace="test",image_repository="app"}
+        values: '1+0x31'
+      - series: 'trivy_cluster_compliance{job="trivy-operator",status="Fail",title="CIS"}'
+        values: '2+0x31'
+    alert_rule_test:
+      - eval_time: 14m
+        alertname: TrivyCriticalVulnerabilities
+        exp_alerts: []
+      - eval_time: 15m
+        alertname: TrivyCriticalVulnerabilities
+        exp_alerts:
+          - exp_labels: {severity: critical, namespace: test, image_repository: app}
+            exp_annotations:
+              summary: 'test 中的 app 有严重漏洞，请核对修复版本'
+      - eval_time: 29m
+        alertname: TrivyComplianceFailed
+        exp_alerts: []
+      - eval_time: 30m
+        alertname: TrivyComplianceFailed
+        exp_alerts:
+          - exp_labels: {severity: warning, job: trivy-operator, status: Fail, title: CIS}
+            exp_annotations:
+              summary: 'CIS 有未通过的检查项，请查阅合规报告'
+  - name: Missing scans never produce a clean bill of health
+    interval: 1m
+    alert_rule_test:
+      - eval_time: 5m
+        alertname: TrivyOperatorUnavailable
+        exp_alerts:
+          - exp_labels: {severity: critical, job: trivy-operator}
+            exp_annotations:
+              summary: Trivy Operator 采集不可用
+      - eval_time: 30m
+        alertname: TrivyVulnerabilityReportsMissing
+        exp_alerts:
+          - exp_labels: {severity: warning, job: trivy-operator}
+            exp_annotations:
+              summary: 未收到镜像漏洞报告，请核对扫描任务和数据库更新
+      - eval_time: 45m
+        alertname: TrivyComplianceReportsMissing
+        exp_alerts:
+          - exp_labels: {severity: warning, job: trivy-operator}
+            exp_annotations:
+              summary: 未收到集群合规报告，请检查合规控制器和计划
+  - name: Secret notifications contain counts and image identifiers only
+    interval: 1m
+    input_series:
+      - series: >-
+          trivy_image_exposedsecrets{job="trivy-operator",namespace="test",image_repository="app",severity="Low"}
+        values: '1+0x2'
+    alert_rule_test:
+      - eval_time: 1m
+        alertname: TrivyImageSecretsDetected
+        exp_alerts:
+          - exp_labels: {severity: critical, namespace: test, image_repository: app}
+            exp_annotations:
+              summary: 'test 中的 app 疑似包含凭据，请核查并轮换'
+  - name: Repeated controller failures are reported
+    interval: 1m
+    input_series:
+      - series: 'controller_runtime_reconcile_errors_total{job="trivy-operator",controller="example"}'
+        values: '0+1x15'
+    alert_rule_test:
+      - eval_time: 13m
+        alertname: TrivyControllerErrors
+        exp_alerts:
+          - exp_labels: {severity: warning, controller: example}
+            exp_annotations:
+              summary: 'Trivy 的 example 控制器重复报错，请检查任务日志'
+  - name: A single burst of optimistic update conflicts followed by recovery clears
+    interval: 1m
+    input_series:
+      - series: 'controller_runtime_reconcile_errors_total{job="trivy-operator",controller="replicaset"}'
+        values: '0 4+0x16'
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: TrivyControllerErrors
+        exp_alerts: []

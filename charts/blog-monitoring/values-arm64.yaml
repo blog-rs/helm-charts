@@ -1,0 +1,6 @@
+# Single-platform ARM64 clusters. Explicitly select the correct registry manifest.
+trivy-operator:
+  trivy:
+    configFile:
+      image:
+        platform: linux/arm64

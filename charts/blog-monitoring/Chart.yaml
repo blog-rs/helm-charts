@@ -1,0 +1,12 @@
+apiVersion: v2
+name: blog-monitoring
+description: Private Prometheus, Alertmanager, Grafana and Trivy Operator for blog-rs
+type: application
+version: 0.1.0
+kubeVersion: ">=1.36.0-0"
+annotations:
+  org.opencontainers.image.licenses: LicenseRef-MITNC-1.0
+dependencies:
+  - name: trivy-operator
+    version: 0.39.0
+    repository: https://aquasecurity.github.io/helm-charts/

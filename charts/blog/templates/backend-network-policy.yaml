@@ -22,4 +22,7 @@ spec:
       ports:
         - protocol: TCP
           port: 8080
+    {{- if .Values.monitoring.enabled }}
+    {{- include "blog.metricsIngress" (dict "root" . "port" 9464) | nindent 4 }}
+    {{- end }}
 {{- end }}

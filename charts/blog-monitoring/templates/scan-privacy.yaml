@@ -1,0 +1,86 @@
+{{/*
+Some generated commands (notably cluster SBOM) don't pass --config.
+Cover both regular and init containers, without mutating application pods.
+*/}}
+{{- $name := printf "trivy-privacy.%s.%s" .Release.Name .Release.Namespace -}}
+{{- $match := dict "namespaceSelector" (dict "matchLabels" (dict "kubernetes.io/metadata.name" .Release.Namespace)) "objectSelector" (dict "matchLabels" (dict "app.kubernetes.io/managed-by" "trivy-operator" "vulnerabilityReport.scanner" "Trivy")) }}
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicy
+metadata:
+  name: {{ $name }}
+spec:
+  failurePolicy: Fail
+  reinvocationPolicy: IfNeeded
+  matchConstraints:
+    {{- toYaml $match | nindent 4 }}
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: [pods]
+  mutations:
+    - patchType: ApplyConfiguration
+      applyConfiguration:
+        expression: >-
+          Object{
+            spec: Object.spec{
+              containers: object.spec.containers.map(c, Object.spec.containers{
+                name: c.name,
+                env: [
+                  Object.spec.containers.env{name: "TRIVY_DISABLE_TELEMETRY", value: "true"},
+                  Object.spec.containers.env{name: "TRIVY_SKIP_VERSION_CHECK", value: "true"}
+                ]
+              }),
+              initContainers: has(object.spec.initContainers)
+                ? object.spec.initContainers.map(c, Object.spec.initContainers{
+                    name: c.name,
+                    env: [
+                      Object.spec.initContainers.env{name: "TRIVY_DISABLE_TELEMETRY", value: "true"},
+                      Object.spec.initContainers.env{name: "TRIVY_SKIP_VERSION_CHECK", value: "true"}
+                    ]
+                  }) : []
+            }
+          }
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: MutatingAdmissionPolicyBinding
+metadata:
+  name: {{ $name }}
+spec:
+  policyName: {{ $name }}
+  matchResources:
+    {{- toYaml $match | nindent 4 }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicy
+metadata:
+  name: {{ $name }}
+spec:
+  failurePolicy: Fail
+  matchConstraints:
+    {{- toYaml $match | nindent 4 }}
+    resourceRules:
+      - apiGroups: [""]
+        apiVersions: ["v1"]
+        operations: ["CREATE"]
+        resources: [pods]
+  validations:
+    {{- range $list := list "containers" "initContainers" }}
+    - expression: >-
+        !has(object.spec.{{ $list }}) ||
+        object.spec.{{ $list }}.all(c,
+          has(c.env) &&
+          ["TRIVY_DISABLE_TELEMETRY", "TRIVY_SKIP_VERSION_CHECK"].all(k,
+            c.env.exists(e, e.name == k && has(e.value) && e.value == "true")))
+      message: "Trivy {{ $list }} require telemetry and version checks to be disabled"
+    {{- end }}
+---
+apiVersion: admissionregistration.k8s.io/v1
+kind: ValidatingAdmissionPolicyBinding
+metadata:
+  name: {{ $name }}
+spec:
+  policyName: {{ $name }}
+  validationActions: [Deny]
+  matchResources:
+    {{- toYaml $match | nindent 4 }}

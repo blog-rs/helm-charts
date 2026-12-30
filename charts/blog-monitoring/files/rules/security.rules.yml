@@ -1,0 +1,54 @@
+groups:
+  - name: trivy-monitoring
+    rules:
+      - alert: TrivyOperatorUnavailable
+        expr: up{job="trivy-operator"} == 0 or absent(up{job="trivy-operator"})
+        for: 5m
+        labels: {severity: critical}
+        annotations:
+          summary: Trivy Operator 采集不可用
+      - alert: TrivyVulnerabilityReportsMissing
+        expr: absent(trivy_image_vulnerabilities{job="trivy-operator"})
+        for: 30m
+        labels: {severity: warning}
+        annotations:
+          summary: 未收到镜像漏洞报告，请核对扫描任务和数据库更新
+      - alert: TrivyComplianceReportsMissing
+        expr: absent(trivy_cluster_compliance{job="trivy-operator"})
+        for: 45m
+        labels: {severity: warning}
+        annotations:
+          summary: 未收到集群合规报告，请检查合规控制器和计划
+      - alert: TrivyCriticalVulnerabilities
+        expr: |
+          sum by (namespace, image_repository) (
+            trivy_vulnerability_id{job="trivy-operator",severity="Critical"}
+            unless on(namespace, name)
+              (trivy:report_scope{scope="Inactive"} and on() (max(up{job="blog-pods"}) == 1))
+          ) > 0
+        for: 15m
+        labels: {severity: critical}
+        annotations:
+          summary: '{{ $labels.namespace }} 中的 {{ $labels.image_repository }} 有严重漏洞，请核对修复版本'
+      - alert: TrivyComplianceFailed
+        expr: trivy_cluster_compliance{job="trivy-operator",status="Fail"} > 0
+        for: 30m
+        labels: {severity: warning}
+        annotations:
+          summary: '{{ $labels.title }} 有未通过的检查项，请查阅合规报告'
+      - alert: TrivyControllerErrors
+        # A short reconciliation conflict during rollout should clear before the hold time elapses.
+        expr: |
+          sum by (controller) (increase(controller_runtime_reconcile_errors_total{job="trivy-operator"}[10m])) >= 3
+          and
+          sum by (controller) (increase(controller_runtime_reconcile_errors_total{job="trivy-operator"}[3m])) > 0
+        for: 5m
+        labels: {severity: warning}
+        annotations:
+          summary: 'Trivy 的 {{ $labels.controller }} 控制器重复报错，请检查任务日志'
+      - alert: TrivyImageSecretsDetected
+        expr: sum by (namespace, image_repository) (trivy_image_exposedsecrets{job="trivy-operator"}) > 0
+        for: 1m
+        labels: {severity: critical}
+        annotations:
+          summary: '{{ $labels.namespace }} 中的 {{ $labels.image_repository }} 疑似包含凭据，请核查并轮换'

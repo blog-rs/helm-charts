@@ -2,6 +2,41 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "type": "object",
   "properties": {
+    "frontend": {
+      "type": "object",
+      "properties": {
+        "nodePort": { "oneOf": [{ "const": 0 }, { "type": "integer", "minimum": 30000, "maximum": 32767 }] }
+      }
+    },
+    "monitoring": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "prometheusNamespace", "prometheusPodLabels", "eolAlertDaysBefore", "eolRecheckHours"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "podMonitor": { "type": "boolean" },
+        "headlessServices": { "type": "boolean" },
+        "site": { "type": "string", "pattern": "^[a-zA-Z0-9_-]{0,128}$" },
+        "prometheusNamespace": { "type": "string", "pattern": "^[a-z0-9]([-a-z0-9]*[a-z0-9])?$", "maxLength": 63 },
+        "prometheusPodLabels": { "type": "object", "minProperties": 1, "additionalProperties": { "type": "string" } },
+        "prometheusLabels": { "type": "object", "additionalProperties": { "type": "string" } },
+        "pushgatewayURL": { "type": "string", "pattern": "^(https?://[a-zA-Z0-9.-]+(:[0-9]{1,5})?/?)?$" },
+        "pushgatewayTokenSecret": { "type": "string", "pattern": "^[a-z0-9.-]*$" },
+        "eolAlertDaysBefore": { "type": "integer", "minimum": 0, "maximum": 4294967295 },
+        "eolRecheckHours": { "type": "integer", "minimum": 1 },
+        "rules": { "type": "string" },
+        "grafanaDashboard": { "type": "string" }
+      }
+    },
+    "ciReads": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tokenSha256", "perMinute"],
+      "properties": {
+        "tokenSha256": { "type": "string", "pattern": "^([a-f0-9]{64})?$" },
+        "perMinute": { "type": "integer", "minimum": 1, "maximum": 60000 }
+      }
+    },
     "ingress": {
       "type": "object",
       "properties": {

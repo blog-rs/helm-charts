@@ -1,0 +1,153 @@
+# This is a separate, cluster-wide release. Install once in a dedicated namespace.
+# Supply a pre-existing Secret in this namespace, never a password in chart values.
+existingSecret: monitoring-credentials
+storageClassName: ""
+clusterDomain: cluster.local
+blog:
+  enabled: false
+  namespace: blog
+  release: blog
+  site: blog
+# Optional, grants a separate ServiceAccount cluster-wide list/watch on pods only.
+podInventory:
+  enabled: false
+  image: >-
+    registry.k8s.io/kube-state-metrics/kube-state-metrics:v2.21.0@sha256:f087de8d12aa88c73469aaec9e72371c299bab95ee662144ba7a31ce848b0b47
+  resources:
+    requests: {cpu: 15m, memory: 32Mi}
+    limits: {cpu: 250m, memory: 160Mi}
+grafana:
+  image: >-
+    docker.io/grafana/grafana:13.4.1@sha256:5733544633c2af3000acf7cb689848aaa9a87f8562d15e3f27b3f0f1341263a7
+  storage: 1Gi
+  nodePort: 0
+  resources:
+    requests: {cpu: 75m, memory: 128Mi}
+    limits: {cpu: 1000m, memory: 640Mi}
+prometheus:
+  image: >-
+    docker.io/prom/prometheus:v3.17.0@sha256:a6f2ddb4d32d78318cb4b13444db5bc15121785be19b74599ae1067a9a20761c
+  storage: 6Gi
+  retention: 15d
+  retentionSize: 4GB
+  resources:
+    requests: {cpu: 100m, memory: 192Mi}
+    limits: {cpu: 1200m, memory: 1Gi}
+alertmanager:
+  image: >-
+    docker.io/prom/alertmanager:v0.35.1@sha256:4e3d029e69c7f61dd53a2b31a3dc427a2b81736cffca185c0854075e07969e36
+  storage: 1Gi
+  # Optional same-namespace Secret with key "url". Empty means no external notifications.
+  webhookSecret: ""
+  resources:
+    requests: {cpu: 10m, memory: 24Mi}
+    limits: {cpu: 300m, memory: 160Mi}
+pushgateway:
+  image: >-
+    docker.io/prom/pushgateway:v1.11.5@sha256:bf6442633f6129d3e3f9861fa14c77bc012d74b33a1dd213d7b458b89ce3cc5d
+  storage: 1Gi
+  resources:
+    requests: {cpu: 10m, memory: 16Mi}
+    limits: {cpu: 300m, memory: 128Mi}
+
+# Use one shared database server instead of downloading the database on every scan.
+trivy-operator:
+  fullnameOverride: trivy-operator
+  service:
+    headless: true
+    metricsPort: 8080
+  extraEnv:
+    - name: TRIVY_DISABLE_TELEMETRY
+      value: "true"
+    - name: TRIVY_SKIP_VERSION_CHECK
+      value: "true"
+  operator:
+    vulnerabilityScannerEnabled: true
+    metricsFindingsEnabled: true
+    metricsVulnIdEnabled: true
+    metricsClusterComplianceInfo: true
+    metricsImageInfo: true
+    metricsExposedSecretInfo: false
+    scanJobsConcurrentLimit: 2
+    scanJobTimeout: 15m
+    scanJobsRetryDelay: 30s
+    # The operator counts finished Jobs against the limit until they are removed.
+    scanJobTTL: ""
+    scannerReportTTL: 24h
+    accessGlobalSecretsAndServiceAccount: false
+    builtInTrivyServer: true
+    # Check server readiness again after short restarts, not ten hours later.
+    trivyServerHealthCheckCacheExpiration: 5s
+    configAuditScannerEnabled: true
+    rbacAssessmentScannerEnabled: true
+    infraAssessmentScannerEnabled: true
+    clusterComplianceEnabled: true
+  trivyOperator:
+    # The SBOM subcommand omits --config. The pinned image starts in /.
+    # Mount the same config there even before the admission policies activate.
+    scanJobCustomVolumes:
+      - name: scanner-defaults
+        configMap:
+          name: trivy-operator-trivy-config
+          items:
+            - {key: trivy.configFile, path: trivy.yaml}
+    scanJobCustomVolumesMount:
+      - name: scanner-defaults
+        mountPath: /trivy.yaml
+        subPath: trivy.yaml
+        readOnly: true
+    scanJobsInSameNamespace: false
+    skipInitContainers: false
+    scanJobPodTemplateLabels: "blog-rs.io/trivy-client=true"
+    scanJobPodTemplatePodSecurityContext:
+      runAsNonRoot: true
+      runAsUser: 65534
+      runAsGroup: 65534
+      fsGroup: 65534
+      seccompProfile: {type: RuntimeDefault}
+  trivy:
+    # Allow large application images to finish before the outer 15m job deadline.
+    timeout: 12m
+    mode: ClientServer
+    clientServerSkipUpdate: true
+    severity: UNKNOWN,LOW,MEDIUM,HIGH,CRITICAL
+    ignoreUnfixed: false
+    configFile:
+      scan:
+        disable-telemetry: true
+        skip-version-check: true
+    valuesFromConfigMap: trivy-private-settings
+    useEmbeddedRegoPolicies: "true"
+    storageSize: 4Gi
+    server:
+      podSecurityContext:
+        runAsGroup: 65534
+        seccompProfile: {type: RuntimeDefault}
+      securityContext:
+        allowPrivilegeEscalation: false
+        capabilities:
+          drop: [ALL]
+      resources:
+        requests: {cpu: 75m, memory: 256Mi}
+        limits: {cpu: 1000m, memory: 1200Mi}
+    resources:
+      requests: {cpu: 50m, memory: 96Mi}
+      limits: {cpu: 1000m, memory: 896Mi}
+  compliance:
+    # Per-control metrics are exported only for summary reports.
+    reportType: summary
+    cron: "*/30 * * * *"
+    specs:
+      - k8s-cis-1.23
+      - k8s-nsa-1.0
+      - k8s-pss-baseline-0.1
+      - k8s-pss-restricted-0.1
+  podSecurityContext:
+    runAsNonRoot: true
+    runAsUser: 65534
+    runAsGroup: 65534
+    fsGroup: 65534
+    seccompProfile: {type: RuntimeDefault}
+  resources:
+    requests: {cpu: 75m, memory: 128Mi}
+    limits: {cpu: 900m, memory: 768Mi}

@@ -1,0 +1,194 @@
+{{- $ports := dict "prometheus" 9090 "alertmanager" 9093 "pushgateway" 9091 "grafana" 3000 }}
+{{- $paths := dict "prometheus" "/prometheus" "alertmanager" "/alertmanager" "pushgateway" "/pushgateway" "grafana" "/var/lib/grafana" }}
+{{- range $app, $port := $ports }}
+{{- $spec := index $.Values $app }}
+{{- $ctx := dict "app" $app "root" $ }}
+{{- $name := include "ops.target" $ctx }}
+{{- $publish := and (eq $app "grafana") (ne (int $.Values.grafana.nodePort) 0) }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  namespace: {{ $.Release.Namespace | quote }}
+  name: {{ $name }}
+  labels:
+    {{- include "ops.labels" $ctx | nindent 4 }}
+spec:
+  type: {{ ternary "NodePort" "ClusterIP" $publish }}
+  selector:
+    {{- include "ops.labels" $ctx | nindent 4 }}
+  ports:
+    - name: http
+      port: {{ $port }}
+      targetPort: http
+      {{- if $publish }}
+      nodePort: {{ $.Values.grafana.nodePort }}
+      {{- end }}
+---
+apiVersion: apps/v1
+kind: StatefulSet
+metadata:
+  namespace: {{ $.Release.Namespace | quote }}
+  name: {{ $name }}
+  labels:
+    {{- include "ops.labels" $ctx | nindent 4 }}
+spec:
+  replicas: 1
+  serviceName: {{ $name }}
+  selector:
+    matchLabels:
+      {{- include "ops.labels" $ctx | nindent 6 }}
+  volumeClaimTemplates:
+    - metadata:
+        name: data
+      spec:
+        accessModes: [ReadWriteOnce]
+        {{- with $.Values.storageClassName }}
+        storageClassName: {{ . | quote }}
+        {{- end }}
+        resources:
+          requests:
+            storage: {{ $spec.storage | quote }}
+  template:
+    metadata:
+      labels:
+        {{- include "ops.labels" $ctx | nindent 8 }}
+      {{- if ne $app "pushgateway" }}
+      annotations:
+        {{- $config := (include (print $.Template.BasePath "/config.yaml") $ | fromYaml).data }}
+        {{- if eq $app "prometheus" }}
+        checksum/config: {{ pick $config "prometheus.yml" "blog.rules.yml" "security.rules.yml" | toJson | sha256sum }}
+        {{- else if eq $app "alertmanager" }}
+        checksum/config: {{ index $config "alertmanager.yml" | sha256sum }}
+        {{- else }}
+        checksum/config: {{ pick $config "grafana.ini" "dashboards.yaml" | toJson | sha256sum }}
+        {{- end }}
+        {{- if eq $app "grafana" }}
+        checksum/datasource: {{ include (print $.Template.BasePath "/datasource.yaml") $ | sha256sum }}
+        checksum/dashboards: {{ include (print $.Template.BasePath "/dashboards.yaml") $ | sha256sum }}
+        {{- end }}
+      {{- end }}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+        supplementalGroupsPolicy: Strict
+        fsGroupChangePolicy: OnRootMismatch
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: {{ $app }}
+          image: {{ $spec.image | quote }}
+          imagePullPolicy: IfNotPresent
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities:
+              drop: [ALL]
+          {{- include (printf "ops.options.%s" $app) $ | nindent 10 }}
+          ports:
+            - name: http
+              containerPort: {{ $port }}
+          startupProbe:
+            tcpSocket: {port: http}
+            failureThreshold: 60
+            periodSeconds: 5
+          readinessProbe:
+            {{- if eq $app "grafana" }}
+            httpGet: {port: http, path: /api/health}
+            {{- else if eq $app "pushgateway" }}
+            httpGet: {port: http, path: /-/ready}
+            {{- else }}
+            tcpSocket: {port: http}
+            {{- end }}
+            periodSeconds: 5
+            timeoutSeconds: 3
+          livenessProbe:
+            tcpSocket: {port: http}
+            periodSeconds: 20
+            timeoutSeconds: 5
+          resources:
+            {{- toYaml $spec.resources | nindent 12 }}
+          volumeMounts:
+            - name: data
+              mountPath: {{ index $paths $app }}
+            - name: tmp
+              mountPath: /tmp
+            {{- if ne $app "pushgateway" }}
+            - name: auth
+              mountPath: /etc/blog-auth
+              readOnly: true
+            {{- end }}
+            {{- if eq $app "grafana" }}
+            - name: config
+              mountPath: /etc/grafana/grafana.ini
+              subPath: grafana.ini
+              readOnly: true
+            - name: datasource
+              mountPath: /etc/grafana/provisioning/datasources/blog.yaml
+              subPath: datasources.yaml
+              readOnly: true
+            - name: config
+              mountPath: /etc/grafana/provisioning/dashboards/blog.yaml
+              subPath: dashboards.yaml
+              readOnly: true
+            - name: dashboards
+              mountPath: /etc/grafana/blog
+              readOnly: true
+            {{- else if ne $app "pushgateway" }}
+            - name: config
+              mountPath: /etc/blog-config
+              readOnly: true
+            {{- end }}
+            {{- if and (eq $app "alertmanager") $.Values.alertmanager.webhookSecret }}
+            - name: webhook
+              mountPath: /etc/blog-webhook
+              readOnly: true
+            {{- end }}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 128Mi}
+        {{- if ne $app "pushgateway" }}
+        - name: config
+          configMap:
+            name: {{ $.Release.Name }}-monitoring
+        - name: auth
+          secret:
+            secretName: {{ $.Values.existingSecret }}
+            defaultMode: 0440
+            items:
+              {{- if eq $app "prometheus" }}
+              - {key: prometheus-web.yml, path: prometheus-web.yml}
+              - {key: prometheus-password, path: prometheus-password}
+              - {key: alertmanager-password, path: alertmanager-password}
+              {{- if $.Values.blog.enabled }}
+              - {key: metrics-token, path: metrics-token}
+              {{- end }}
+              {{- else if eq $app "alertmanager" }}
+              - {key: alertmanager-web.yml, path: alertmanager-web.yml}
+              {{- else }}
+              - {key: grafana-admin-password, path: grafana-admin-password}
+              - {key: grafana-secret-key, path: grafana-secret-key}
+              {{- end }}
+        {{- end }}
+        {{- if eq $app "grafana" }}
+        - name: datasource
+          secret:
+            secretName: {{ $.Release.Name }}-datasource
+            defaultMode: 0440
+        - name: dashboards
+          configMap:
+            name: {{ $.Release.Name }}-dashboards
+        {{- end }}
+        {{- if and (eq $app "alertmanager") $.Values.alertmanager.webhookSecret }}
+        - name: webhook
+          secret:
+            secretName: {{ $.Values.alertmanager.webhookSecret | quote }}
+            defaultMode: 0440
+            items:
+              - {key: url, path: url}
+        {{- end }}
+{{- end }}

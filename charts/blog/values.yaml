@@ -2,6 +2,10 @@
 environment: dev
 publicUrl: http://blog.test
 trustedProxies: ""
+# CI 构建只读配额。只填写令牌的 SHA-256 摘要，留空关闭。
+ciReads:
+  tokenSha256: ""
+  perMinute: 1200
 imagePullPolicy: IfNotPresent
 imagePullSecrets: []
 
@@ -10,11 +14,12 @@ existingSecret: ""
 storageClassName: ""  # 留空使用集群默认 StorageClass
 
 frontend:
-  image: ghcr.io/blog-rs/blog-frontend:0.0.2-alpha
+  nodePort: 0  # optional VM-only gateway access when ingress is disabled
+  image: ghcr.io/blog-rs/blog-frontend@sha256:d3636a006861a0eeb64101bb5289bd1bd6b0343a5d3b8e9acc5ebcc30109b624
   replicas: 1
   resources: {}
 backend:
-  image: ghcr.io/blog-rs/blog-backend:0.0.2-alpha
+  image: ghcr.io/blog-rs/blog-backend@sha256:d26460f223b6cab1b9db15b409bfcdd12c96c346cfe4c2c2bafb626d45351e97
   storage: 1Gi
   resources: {}
 # 默认启用集群内网络隔离：仅允许前端网关（及 smoke 测试）访问后端 8080，
@@ -70,3 +75,20 @@ envoyGateway:
     sectionName: ""
     # 共享监听器可留空，默认与前端使用同一 sectionName。
     backendSectionName: ""
+
+# The app ports never serve metrics. Opt in to private Pod ports and optionally PodMonitor.
+monitoring:
+  enabled: false
+  site: ""  # default: namespace-release
+  podMonitor: false
+  headlessServices: false  # private DNS discovery for a standalone Prometheus
+  prometheusNamespace: monitoring
+  prometheusPodLabels:
+    app.kubernetes.io/name: prometheus
+  prometheusLabels: {}  # additional PodMonitor and PrometheusRule labels
+  pushgatewayURL: ""  # origin only, e.g. http://pushgateway.monitoring.svc:9091
+  pushgatewayTokenSecret: ""  # optional HTTPS bearer token, key: token
+  eolAlertDaysBefore: 30
+  eolRecheckHours: 1
+  rules: ""  # --set-file monitoring.rules=.../monitoring/blog.rules.yml
+  grafanaDashboard: ""  # --set-file monitoring.grafanaDashboard=.../monitoring/grafana/dashboards/blog.json

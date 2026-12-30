@@ -20,7 +20,7 @@ Envoy Gateway 入口 {{ .Values.publicUrl }}
 {{- else if .Values.ingress.controller.enabled }}
 自建 Traefik 入口，使用主机名 {{ (urlParse .Values.publicUrl).hostname }} 和下列服务的实际端口
   kubectl -n {{ .Release.Namespace }} get service {{ .Release.Name }}-ingress
-{{- else if .Values.ingress.enabled }}
+{{- else if or .Values.ingress.enabled (ne (int .Values.frontend.nodePort) 0) }}
 站点入口 {{ .Values.publicUrl }}
 {{- else }}
 本机预览

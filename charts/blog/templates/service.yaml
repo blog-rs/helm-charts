@@ -1,5 +1,9 @@
 {{- range $component, $port := dict "frontend" 80 "backend" 8080 "postgres" 5432 "valkey" 6379 }}
 {{- if ne (index $.Values $component).enabled false }}
+{{- $publish := and (eq $component "frontend") (ne (int $.Values.frontend.nodePort) 0) }}
+{{- if and $publish (or $.Values.ingress.enabled $.Values.envoyGateway.enabled) }}
+{{- fail "frontend.nodePort requires disabling ingress and envoyGateway" }}
+{{- end }}
 {{- $ctx := dict "root" $ "component" $component }}
 ---
 apiVersion: v1
@@ -9,12 +13,15 @@ metadata:
   labels:
     {{- include "blog.labels" $ctx | nindent 4 }}
 spec:
-  type: ClusterIP
+  type: {{ ternary "NodePort" "ClusterIP" $publish }}
   selector:
     {{- include "blog.selector" $ctx | nindent 4 }}
   ports:
     - port: {{ $port }}
       targetPort: {{ $component }}
+      {{- if $publish }}
+      nodePort: {{ $.Values.frontend.nodePort }}
+      {{- end }}
       name: {{ $component }}
 {{- end }}
 {{- end }}

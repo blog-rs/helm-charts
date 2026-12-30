@@ -1,0 +1,205 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Private monitoring for blog-rs",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["existingSecret", "clusterDomain", "blog", "grafana", "prometheus", "alertmanager", "pushgateway", "podInventory", "trivy-operator"],
+  "definitions": {
+    "label": {
+      "type": "string",
+      "maxLength": 63,
+      "pattern": "^[a-z0-9]([a-z0-9-]*[a-z0-9])?$"
+    },
+    "domain": {
+      "type": "string",
+      "maxLength": 253,
+      "pattern": "^[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*$"
+    },
+    "optionalName": { "oneOf": [{ "const": "" }, { "$ref": "#/definitions/domain" }] },
+    "image": { "type": "string", "pattern": "^[a-zA-Z0-9._:/-]+@sha256:[a-f0-9]{64}$" },
+    "capacity": { "type": "string", "pattern": "^[1-9][0-9]*(Mi|Gi|Ti)$" },
+    "resources": {
+      "type": "object",
+      "required": ["limits", "requests"],
+      "properties": {
+        "limits": { "type": "object", "required": ["cpu", "memory"] },
+        "requests": { "type": "object", "required": ["cpu", "memory"] }
+      }
+    }
+  },
+  "properties": {
+    "existingSecret": { "$ref": "#/definitions/domain" },
+    "storageClassName": { "$ref": "#/definitions/optionalName" },
+    "clusterDomain": { "$ref": "#/definitions/domain" },
+    "blog": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "namespace", "release", "site"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "namespace": { "$ref": "#/definitions/label" },
+        "release": { "type": "string", "maxLength": 46, "pattern": "^[a-z]([a-z0-9-]*[a-z0-9])?$" },
+        "site": { "type": "string", "maxLength": 128, "pattern": "^[a-zA-Z0-9][a-zA-Z0-9._-]*$" }
+      }
+    },
+    "podInventory": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "image", "resources"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "image": { "$ref": "#/definitions/image" },
+        "resources": { "$ref": "#/definitions/resources" }
+      }
+    },
+    "grafana": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["image", "storage", "resources", "nodePort"],
+      "properties": {
+        "image": { "$ref": "#/definitions/image" },
+        "storage": { "$ref": "#/definitions/capacity" },
+        "resources": { "$ref": "#/definitions/resources" },
+        "nodePort": { "oneOf": [{ "const": 0 }, { "type": "integer", "minimum": 30000, "maximum": 32767 }] }
+      }
+    },
+    "prometheus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["image", "storage", "resources", "retention", "retentionSize"],
+      "properties": {
+        "image": { "$ref": "#/definitions/image" },
+        "storage": { "$ref": "#/definitions/capacity" },
+        "resources": { "$ref": "#/definitions/resources" },
+        "retention": { "type": "string", "pattern": "^[1-9][0-9]*[smhdwy]$" },
+        "retentionSize": { "type": "string", "pattern": "^[1-9][0-9]*[KMGT]B$" }
+      }
+    },
+    "alertmanager": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["image", "storage", "resources", "webhookSecret"],
+      "properties": {
+        "image": { "$ref": "#/definitions/image" },
+        "storage": { "$ref": "#/definitions/capacity" },
+        "resources": { "$ref": "#/definitions/resources" },
+        "webhookSecret": { "$ref": "#/definitions/optionalName" }
+      }
+    },
+    "pushgateway": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["image", "storage", "resources"],
+      "properties": {
+        "image": { "$ref": "#/definitions/image" },
+        "storage": { "$ref": "#/definitions/capacity" },
+        "resources": { "$ref": "#/definitions/resources" }
+      }
+    },
+    "trivy-operator": {
+      "type": "object",
+      "required": ["fullnameOverride", "operator", "extraEnv", "service", "trivy", "compliance", "trivyOperator"],
+      "properties": {
+        "fullnameOverride": { "const": "trivy-operator" },
+        "service": {
+          "type": "object",
+          "required": ["metricsPort", "headless"],
+          "properties": {
+            "type": { "const": "ClusterIP" },
+            "metricsPort": { "const": 8080 },
+            "headless": { "const": true }
+          }
+        },
+        "operator": {
+          "type": "object",
+          "required": [
+            "accessGlobalSecretsAndServiceAccount", "builtInTrivyServer",
+            "clusterComplianceEnabled", "configAuditScannerEnabled", "rbacAssessmentScannerEnabled",
+            "infraAssessmentScannerEnabled", "metricsClusterComplianceInfo",
+            "metricsFindingsEnabled", "metricsImageInfo", "metricsVulnIdEnabled", "vulnerabilityScannerEnabled"
+          ],
+          "properties": {
+            "namespace": { "const": "" },
+            "accessGlobalSecretsAndServiceAccount": { "const": false },
+            "builtInTrivyServer": { "const": true },
+            "clusterComplianceEnabled": { "const": true },
+            "configAuditScannerEnabled": { "const": true },
+            "rbacAssessmentScannerEnabled": { "const": true },
+            "infraAssessmentScannerEnabled": { "const": true },
+            "metricsClusterComplianceInfo": { "const": true },
+            "metricsFindingsEnabled": { "const": true },
+            "metricsImageInfo": { "const": true },
+            "exposedSecretScannerEnabled": { "const": true },
+            "metricsVulnIdEnabled": { "const": true },
+            "metricsExposedSecretInfo": { "const": false },
+            "vulnerabilityScannerEnabled": { "const": true }
+          }
+        },
+        "extraEnv": {
+          "type": "array",
+          "minItems": 2,
+          "maxItems": 2,
+          "uniqueItems": true,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["name", "value"],
+            "properties": {
+              "name": { "enum": ["TRIVY_DISABLE_TELEMETRY", "TRIVY_SKIP_VERSION_CHECK"] },
+              "value": { "const": "true" }
+            }
+          }
+        },
+        "trivy": {
+          "type": "object",
+          "required": ["mode", "severity", "configFile", "ignoreUnfixed", "valuesFromConfigMap"],
+          "properties": {
+            "mode": { "const": "ClientServer" },
+            "createConfig": { "const": true },
+            "severity": { "type": "string", "pattern": "^(UNKNOWN|LOW|MEDIUM|HIGH|CRITICAL)(,(UNKNOWN|LOW|MEDIUM|HIGH|CRITICAL)){4}$" },
+            "ignoreUnfixed": { "const": false },
+            "valuesFromConfigMap": { "const": "trivy-private-settings" },
+            "valuesFromSecret": { "const": "" },
+            "configFile": {
+              "type": "object",
+              "required": ["scan"],
+              "properties": {
+                "scan": {
+                  "type": "object",
+                  "required": ["disable-telemetry", "skip-version-check"],
+                  "properties": {
+                    "disable-telemetry": { "const": true },
+                    "skip-version-check": { "const": true }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "trivyOperator": {
+          "type": "object",
+          "required": ["scanJobPodTemplateLabels"],
+          "properties": {
+            "skipInitContainers": { "const": false },
+            "scanJobsInSameNamespace": { "const": false },
+            "scanJobPodTemplateLabels": { "const": "blog-rs.io/trivy-client=true" }
+          }
+        },
+        "compliance": {
+          "type": "object",
+          "required": ["reportType", "cron", "specs"],
+          "properties": {
+            "reportType": { "const": "summary" },
+            "cron": { "type": "string", "pattern": "^[0-9*/,-]+( [0-9*/,-]+){4}$" },
+            "specs": {
+              "type": "array",
+              "uniqueItems": true,
+              "minItems": 1,
+              "items": { "enum": ["k8s-cis-1.23", "k8s-nsa-1.0", "k8s-pss-baseline-0.1", "k8s-pss-restricted-0.1", "eks-cis-1.4", "rke2-cis-1.24"] }
+            }
+          }
+        }
+      }
+    }
+  }
+}
