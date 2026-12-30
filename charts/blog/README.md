@@ -33,7 +33,9 @@ kubectl get storageclass
 
 ## 准备镜像
 
-默认使用 GHCR 上的 Linux AMD64 前后端镜像。本地导入时请设置 `--set frontend.image=blog-frontend:local --set backend.image=blog-backend:local`。如果节点已缓存 [values.yaml](values.yaml) 的镜像，可跳过这一步。应用镜像可按[镜像构建说明](https://github.com/blog-rs/blog-rs/blob/dev/frontend/README.md#docker-镜像)生成。本地测试使用 fixtures 构建静态文件，浏览器仍会请求真实后端，数据库初始为空。
+默认使用 GHCR 上的 Linux AMD64 前后端镜像。两个镜像均以 SHA-256 摘要固定到[应用 0.0.3-alpha 对应的开发提交](https://github.com/blog-rs/blog-rs/commit/3f533daa19572b74371176ad26c336db00944515be65e3fb3230e800b4c2ada0)，无需等待同名版本标签。ARM64 节点需提供对应架构的镜像并覆盖 `frontend.image` 和 `backend.image`。
+
+本地导入时请设置 `--set frontend.image=blog-frontend:local --set backend.image=blog-backend:local`。如果节点已缓存 [values.yaml](values.yaml) 的镜像，可跳过这一步。应用镜像可按[镜像构建说明](https://github.com/blog-rs/blog-rs/blob/dev/frontend/README.md#docker-镜像)生成。本地测试使用 fixtures 构建静态文件，浏览器仍会请求真实后端，数据库初始为空。
 
 ```bash
 # 默认在 Linux 上用 Melange + apko 构建，直接把 OCI 归档传给 k3s。
@@ -56,7 +58,7 @@ docker save blog-frontend:local blog-backend:local postgres:17-alpine valkey/val
 
 本机与节点需使用相同平台的镜像。默认拉取策略为 `IfNotPresent`。更新镜像建议使用新标签并更新 `frontend.image`、`backend.image`，重复导入相同标签不会让运行中的 Pod 自动更新。
 
-Pingora 网关和 Axum 后端均拦截 Anthropic 爬虫，前端还通过 `robots.txt` 声明全站禁抓。默认镜像标签为 `0.0.2-alpha`。发布前可按上面的步骤导入同版本的本地构建。可用 `Claude-SearchBot` 作为 User-Agent 验证，访问 `/robots.txt` 应返回 200，访问首页应返回 403。
+Pingora 网关和 Axum 后端均拦截 Anthropic 爬虫，前端还通过 `robots.txt` 声明全站禁抓。可用 `Claude-SearchBot` 作为 User-Agent 验证，访问 `/robots.txt` 应返回 200，访问首页应返回 403。
 
 ## 安装、初始化和验证
 
@@ -233,10 +235,15 @@ curl --noproxy '*' --resolve frontend.chickun.org:443:10.211.55.12 https://front
 curl --noproxy '*' --resolve frontend.chickun.org:443:10.211.55.12 https://frontend.chickun.org/api/v1/setup
 ```
 
-在已有站点更新时，先确认镜像标签和证书 Secret。新建站点应先仅在集群内部完成初始化，并核对 `GET /api/v1/settings` 的 `site.base_url` 与 `publicUrl` 一致。前端构建使用 `BLOG_SITE_URL=https://frontend.chickun.org`、`BLOG_DATA_SOURCE=api`、`BLOG_ENV=prod` 和构建容器可达的 `BLOG_API_ORIGIN`。首建确实为空时，可显式传入 `BLOG_ALLOW_EMPTY_SITE=true`，后续恢复默认空站检查。
+`values-chickun.yaml` 使用生产模式，并为前后端分别指定了本地镜像。开发分支的默认镜像使用测试数据生成静态订阅和站点地图。更新生产站点时，请在下方命令中传入实际生产镜像，并确认节点可拉取或已导入它们。
+
+在已有站点更新时，先确认镜像摘要和证书 Secret。新建站点应先仅在集群内部完成初始化，并核对 `GET /api/v1/settings` 的 `site.base_url` 与 `publicUrl` 一致。前端构建使用 `BLOG_SITE_URL=https://frontend.chickun.org`、`BLOG_DATA_SOURCE=api`、`BLOG_ENV=prod` 和构建容器可达的 `BLOG_API_ORIGIN`。首建确实为空时，可显式传入 `BLOG_ALLOW_EMPTY_SITE=true`，后续恢复默认空站检查。
 
 ```bash
-helm upgrade --install blog charts/blog -n blog --create-namespace --wait -f charts/blog/values-chickun.yaml
+helm upgrade --install blog charts/blog -n blog --create-namespace --wait \
+  -f charts/blog/values-chickun.yaml \
+  --set-string frontend.image="${BLOG_FRONTEND_IMAGE:?请设置生产前端镜像}" \
+  --set-string backend.image="${BLOG_BACKEND_IMAGE:?请设置生产后端镜像}"
 helm test blog -n blog --logs
 kubectl -n blog get gateway,httproute
 ```

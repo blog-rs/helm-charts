@@ -15,11 +15,11 @@ storageClassName: ""  # 留空使用集群默认 StorageClass
 
 frontend:
   nodePort: 0  # optional VM-only gateway access when ingress is disabled
-  image: ghcr.io/blog-rs/blog-frontend:0.0.2-alpha
+  image: ghcr.io/blog-rs/blog-frontend@sha256:d3636a006861a0eeb64101bb5289bd1bd6b0343a5d3b8e9acc5ebcc30109b624
   replicas: 1
   resources: {}
 backend:
-  image: ghcr.io/blog-rs/blog-backend:0.0.2-alpha
+  image: ghcr.io/blog-rs/blog-backend@sha256:d26460f223b6cab1b9db15b409bfcdd12c96c346cfe4c2c2bafb626d45351e97
   storage: 1Gi
   resources: {}
 # 默认启用集群内网络隔离：仅允许前端网关（及 smoke 测试）访问后端 8080，
